@@ -22,7 +22,7 @@
 *                                                 Copyright (C) 2003-2026 degrade-factory          *
 *                                                                                                  *
 * List of users and dates who/when modified this file:                                             *
-*    - degrade-factory in 2026-10-25                                                               *
+*    - degrade-factory in 2026-12-01                                                               *
 *    - Zenith in 2024-06-19                                                                        *
 ***************************************************************************************************/
 
@@ -49,6 +49,7 @@
 #define INT_CUBIC   2                           //Cubic Spline
 #define INT_GAUSS   3                           //SNES Gaussian
 #define INT_SINC    4                           //8-point Sinc
+#define INT_BSINC   5                           //8-point Band-limited Sinc
 #define INT_GAUSS4  7                           //4-point Gaussian
 
 //DSP options ----------------------------------

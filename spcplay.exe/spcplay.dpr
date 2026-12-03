@@ -4,27 +4,25 @@
 
 // =================================================================================================
 //
-//  +++ THIS SOURCE CODE IS GPL +++
+//  +++ THIS SOURCE CODE IS GPLv2 +++
 //
 //  This program is free software; you can redistribute it and/or modify
 //  it under the terms of the GNU General Public License as published by
-//  the Free Software Foundation; either version 2 of the License,
-//  or (at your option) any later version.
+//  the Free Software Foundation; either version 2 of the License, or
+//  (at your option) any later version.
 //
 //  This program is distributed in the hope that it will be useful,
 //  but WITHOUT ANY WARRANTY; without even the implied warranty of
-//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-//  See the GNU General Public License for more details.
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+//  GNU General Public License for more details.
 //
-//  You should have received a copy of the GNU General Public License
-//  along with this program; if not, write to the
-//  Free Software Foundation, Inc.
-//  59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+//  You should have received a copy of the GNU General Public License along
+//  with this program; if not, see <https://www.gnu.org/licenses/>.
 //
 //  * GNU GPL v2.0 document is in LICENSE file.
 //
 //
-//  +++ このソースコードは GPL です +++
+//  +++ このソースコードは GPLv2 です +++
 //
 //  このプログラムはフリーソフトウェアです。 あなたはフリーソフトウェア団体によって発行
 //  されている GNU 一般公衆利用許諾契約書のバージョン 2、もしくは希望であればそれ以上の
@@ -32,14 +30,12 @@
 //  することができます。
 //
 //  このプログラムは役に立つことを期待して配布されていますが、『 何の保証もありません 』。
-//  つまり、『 商品性 (機能性、安全性、耐久性に優れているか) 』や『 適合性 (ある特定の目的に
-//  うまく使用できるか) 』の黙示的な保証さえありません。
+//  つまり、『 商品性 (機能性、安全性、耐久性に優れているかどうか) 』や、
+//  『 適合性 (ある特定の目的に問題なく使用できるかどうか) 』の黙示的な保証もありません。
 //  詳しくは GNU 一般公衆利用許諾契約書 (GNU General Public License) をご覧ください。
 //
 //  あなたはこのプログラムと一緒に GNU 一般公衆利用許諾契約書のコピーを受け取ったはずです。
-//  受け取っていない場合は、フリーソフトウェア団体から取り寄せてください。
-//  宛先 : Free Software Foundation, Inc.
-//         59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+//  受け取っていない場合は、https://www.gnu.org/licenses/ をご参照ください。
 //
 //  ※ GNU 一般公衆利用許諾契約書バージョン 2 のドキュメントは、付属の LICENSE にあります。
 //
@@ -65,9 +61,10 @@ program spcplay;
 //{$DEFINE WAVEDUMMY}                                       // WAVE ファイル保存テスト
 //{$DEFINE EMUSAMPLES}                                      // EmuAPU をサンプル単位で実行
 //{$DEFINE DEBUGLOG}                                        // デバッグログ出力
-//{$DEFINE UACDROP}                                         // UAC を超えたドロップ操作 (実験中)
-//{$DEFINE ITASKBARLIST3}                                   // ITaskbarList3 対応 (実験中)
+//{$DEFINE UACDROP}                                         // UAC を超えたドロップ操作
+//{$DEFINE NOOLEDROP}                                       // プレイリストからの OLE ドラッグ無効
 //{$DEFINE COMNOEXCEPTION}                                  // COM アクセス保護違反例外テスト
+//{$DEFINE NOSMTC}                                          // メディアキーの SMTC 対応を無効化
 
 
 // *************************************************************************************************************************************************************
@@ -101,7 +98,9 @@ program spcplay;
 {$CALLING STDCALL}                                          // CALL スタック方式            : STDCALL
 {$CHECKPOINTER OFF}                                         // ポインタチェック             : 無効
 {$CODEPAGE UTF-8}                                           // 文字コード                   : UTF-8
+{$IFDEF CPU32}          // for x86
 {$FPUTYPE x87}                                              // 浮動小数演算命令             : x87
+{$ENDIF}
 {$HINTS OFF}                                                // ヒント生成                   : 無効
 {$IEEEERRORS OFF}                                           // 浮動小数エラーチェック       : 無効
 {$MODE DELPHI}                                              // 言語モード                   : DELPHI
@@ -117,7 +116,9 @@ program spcplay;
 {$OPTIMIZATION SIZE}                                        // 最適化オプション             : 実行ファイルサイズの削減を優先
 {$OPTIMIZATION STACKFRAME}                                  // 最適化オプション             : 不要な関数呼び出し時のスタック構築処理（前処理・後処理）を省略
 {$OPTIMIZATION TAILREC}                                     // 最適化オプション             : 関数の最後の再帰呼び出しをループ（ジャンプ命令）に変換して高速化
+{$IFDEF CPU32}          // for x86
 {$OPTIMIZATION USEEBP}                                      // 最適化オプション             : EBP レジスタを計算用の汎用レジスタとして流用
+{$ENDIF}
 {$OPTIMIZATION USELOADMODIFYSTORE}                          // 最適化オプション             : 同一変数への再代入処理で直接変数を操作
 {$POINTERMATH ON}                                           // ポインタ演算                 : 有効
 {$SAFEFPUEXCEPTIONS OFF}                                    // FPU エラー即時報告           : 無効
@@ -158,6 +159,13 @@ program spcplay;
 // *************************************************************************************************************************************************************
 
 type
+{$IFDEF FREEPASCAL}
+    nativeword = PtrUInt;                                   // FreePascal: x86=longword, x64=qword
+{$ELSE}
+    nativeword = longword;                                  // Delphi: x86 のみ
+    utf8string = type string;                               // Delphi: utf8string 型エイリアス
+{$ENDIF}
+
 {$ALIGN OFF} // 構造体の自動サイズ調整なし --- ここから
     TSPCREG = record                                        // SPC700 レジスタ
         pc: word;                                               // PC レジスタ
@@ -322,8 +330,8 @@ type
         KOnADSR: word;                                      // KON 時の ADSR パラメータ
         KOnGain: byte;                                      // KON 時の Gain パラメータ
         ResetEnv: byte;                                     // KON 後の ADSR/Gain 変更フラグ
-        CurrentSample: ^word;                               // カレントサンプルのポインタ
-        CurrentBlock: pointer;                              // カレントブロックのポインタ
+        CurrentSample: longword;                            // カレントサンプルのポインタ (x64 はボイス構造体からのオフセット)
+        CurrentBlock: longword;                             // カレントブロックのポインタ (x64 は SPC700 RAM からのオフセット)
         BlockHdr: byte;                                     // カレントブロックのヘッダ
         MixFlag: byte;                                      // ミキシングオプション (下位 2 ビットでミュート・強制ノイズ設定、上位 6 ビットは予約)
         EnvelopeCurrentMode: byte;                          // エンベロープの動作モード
@@ -355,11 +363,11 @@ type
     TVOICES = record
         Voice: array[0..7] of TVOICE;                       // DSP ボイスレジスタ
     end;
-{$ALIGN ON}  // 構造体の自動サイズ調整なし --- ここまで
+{$ALIGN 8}   // 構造体の自動サイズ調整なし --- ここまで (Windows と同じ境界に統一)
 
     // APU 構造体
     TAPU = record
-        hSNESAPU: longword;                                 // SNESAPU.DLL ハンドル
+        hSNESAPU: nativeword;                               // SNESAPU.DLL ハンドル
         Ram: ^TRAM;                                         // SPC700 RAM のポインタ (65536 バイト)
         XRam: ^TXRAM;                                       // SPC700 拡張 RAM のポインタ (64 バイト)
         SPCOutPort: ^TSPCPORT;                              // SPC700 出力ポートのポインタ
@@ -416,8 +424,8 @@ type
         SetDSPDbg: function(pTrace: pointer): pointer; stdcall;
 {$ENDIF}
 {$IFDEF SPCBPMTEST}
-        hSPCBPM: longword;                                  // SPC_BPM.DLL ハンドル
-        BPMInitialize: function(hSNESAPU: longword): longint; stdcall;
+        hSPCBPM: nativeword;                                // SPC_BPM.DLL ハンドル
+        BPMInitialize: function(hSNESAPU: nativeword): longint; stdcall;
         BPMStart: function(lpReserved: pointer): longint; stdcall;
         BPMStop: function(): longint; stdcall;
         BPMGetBPM: function(): longint; stdcall;
@@ -479,6 +487,25 @@ type
         SPCOutPort: TSPCPORT;                               // SPC700 出力ポート
     end;
 
+    // CHANNEL 構造体
+    TCHANNEL = record
+        bChannelMute: bytebool;                             // チャンネルミュート
+        bChannelShow: bytebool;                             // チャンネル表示
+        cChannelVolumeLeft: byte;                           // チャンネル音量 (左)
+        cChannelVolumeRight: byte;                          // チャンネル音量 (右)
+        cChannelPitch: byte;                                // チャンネルピッチ
+        cChannelEnvelope: byte;                             // チャンネルエンベロープ
+        cChannelLevelLeft: byte;                            // チャンネル出力レベル (左)
+        cChannelLevelRight: byte;                           // チャンネル出力レベル (右)
+        dwChannelEffect: record case byte of                // チャンネルエフェクト
+            1: (EchoOn: bytebool;                               // エコーフラグ
+                PitchModOn: bytebool;                           // ピッチモジュレーションフラグ
+                NoiseOn: bytebool;                              // ノイズフラグ
+                Update: bytebool);                              // 更新フラグ
+            2: (dwValue: longword);                             // フラグ (32 ビット)
+        end;
+    end;
+
     // LEVEL 構造体
     TLEVEL = record
         cMasterVolumeLeft: byte;                            // マスター音量 (左)
@@ -489,23 +516,7 @@ type
         cMasterFeedback: byte;                              // マスターフィードバック
         cMasterLevelLeft: byte;                             // マスター出力レベル (左)
         cMasterLevelRight: byte;                            // マスター出力レベル (右)
-        Channel: array[0..7] of record                      // チャンネル
-            bChannelShow: bytebool;                             // チャンネル表示
-            cChannelVolumeLeft: byte;                           // チャンネル音量 (左)
-            cChannelVolumeRight: byte;                          // チャンネル音量 (右)
-            cChannelPitch: byte;                                // チャンネルピッチ
-            cChannelEnvelope: byte;                             // チャンネルエンベロープ
-            cChannelLevelLeft: byte;                            // チャンネル出力レベル (左)
-            cChannelLevelRight: byte;                           // チャンネル出力レベル (右)
-            __r: byte;                                          // (未使用)
-            dwChannelEffect: record case byte of                // チャンネルエフェクト
-                1: (EchoOn: bytebool;                               // エコーフラグ
-                    PitchModOn: bytebool;                           // ピッチモジュレーションフラグ
-                    NoiseOn: bytebool;                              // ノイズフラグ
-                    Update: bytebool);                              // 更新フラグ
-                2: (dwValue: longword);                             // フラグ (32 ビット)
-            end;
-        end;
+        Channel: array[0..7] of TCHANNEL;                   // チャンネル
     end;
 
     // TEMPOHISTORY 構造体
@@ -556,9 +567,9 @@ type
         lpDebugInfo: pointer;                               // デバッグ情報のポインタ
         dwLockCount: longword;                              // ロック回数
         dwRecursionCount: longword;                         // 再帰回数
-        hOwningThread: longword;                            // スレッドハンドル
-        hLockSemaphore: longword;                           // ロック信号ハンドル
-        dwSpinCount: longword;                              // 待機回数
+        hOwningThread: nativeword;                          // スレッドハンドル
+        hLockSemaphore: nativeword;                         // ロック信号ハンドル
+        dwSpinCount: nativeword;                            // 待機回数
     end;
 
     // DBLPOINTER 構造体
@@ -618,10 +629,10 @@ type
 
     // MSG 構造体
     TMSG = record
-        hWnd: longword;                                     // ウィンドウハンドル
+        hWnd: nativeword;                                   // ウィンドウハンドル
         msg: longword;                                      // メッセージ
-        wParam: longword;                                   // メッセージ追加情報 1
-        lParam: longword;                                   // メッセージ追加情報 2
+        wParam: nativeword;                                 // メッセージ追加情報 1
+        lParam: nativeword;                                 // メッセージ追加情報 2
         dwTime: longword;                                   // メッセージ送信時間
         pt: TPOINT;                                         // メッセージ発生座標 (POINT 構造体)
     end;
@@ -629,8 +640,8 @@ type
     // OPENFILENAME 構造体
     TOPENFILENAME = record
         lStructSize: longword;                              // 構造体のサイズ
-        hwndOwner: longword;                                // ウィンドウハンドル
-        hThisInstance: longword;                            // インスタンスハンドル
+        hwndOwner: nativeword;                              // ウィンドウハンドル
+        hThisInstance: nativeword;                          // インスタンスハンドル
         lpstrFilter: pointer;                               // フィルタ
         lpstrCustomFilter: pointer;                         // カスタムフィルタ
         nMaxCustFilter: longword;                           // フィルタの最大値
@@ -645,7 +656,7 @@ type
         nFileOffset: word;                                  // ファイルオフセット
         nFileExtension: word;                               // ファイル拡張
         lpstrDefExt: pointer;                               // デフォルト拡張
-        lCustData: longword;                                // カスタムデータ
+        lCustData: nativeword;                              // カスタムデータ
         lpfnHook: pointer;                                  // フック
         lpTemplateName: pointer;                            // テンプレート名
     end;
@@ -669,6 +680,22 @@ type
         2: (dwColor: longword);                             // 色番号
     end;
 
+    // WINMM 構造体
+    TWINMM = record
+        hWinmm: nativeword;                                 // WINMM.DLL ハンドル
+        waveOutClose: function(hwo: nativeword): longword; stdcall;
+        waveOutGetDevCaps: function(uDeviceID: nativeword; pwoc: pointer; cbwoc: longword): longword; stdcall;
+        waveOutGetNumDevs: function(): longword; stdcall;
+        waveOutOpen: function(phwo: pointer; uDeviceID: longword; pwfx: pointer; dwCallback: nativeword; dwCallbackInstance: nativeword;
+            fdwOpen: longword): longword; stdcall;
+        waveOutPause: function(hwo: nativeword): longword; stdcall;
+        waveOutPrepareHeader: function(hwo: nativeword; pwh: pointer; cbwh: longword): longword; stdcall;
+        waveOutReset: function(hwo: nativeword): longword; stdcall;
+        waveOutRestart: function(hwo: nativeword): longword; stdcall;
+        waveOutUnprepareHeader: function(hwo: nativeword; pwh: pointer; cbwh: longword): longword; stdcall;
+        waveOutWrite: function(hwo: nativeword; pwh: pointer; cbwh: longword): longword; stdcall;
+    end;
+
     // WAVEFORMATEXTENSIBLE 構造体
     TWAVEFORMATEXTENSIBLE = record
         wFormatTag: word;                                   // フォーマットタグ
@@ -688,11 +715,11 @@ type
         lpData: pointer;                                    // バッファのポインタ
         dwBufferLength: longword;                           // バッファのサイズ
         dwBytesRecorded: longword;                          // 録音済みのサイズ
-        dwUser: longword;                                   // ユーザデータ
+        dwUser: nativeword;                                 // ユーザデータ
         dwFlags: longword;                                  // フラグ
         dwLoops: longword;                                  // ループ回数
         __lpNext: pointer;                                  // (予約)
-        __reserved: longword;                               // (予約)
+        __reserved: nativeword;                             // (予約)
     end;
 
     // WAVEOUTCAPS 構造体
@@ -742,15 +769,16 @@ type
         lpfnwndproc: pointer;                               // WindowProc 関数のポインタ
         cbClsextra: longint;                                // ウィンドウクラス初期化
         cbWndExtra: longint;                                // ウィンドウインスタンス初期化
-        hThisInstance: longword;                            // インスタンスハンドル
-        hIcon: longword;                                    // 32x32 アイコンハンドル
-        hCursor: longword;                                  // カーソルハンドル
-        hbrBackground: longword;                            // 背景色ハンドル (+1)
+        hThisInstance: nativeword;                          // インスタンスハンドル
+        hIcon: nativeword;                                  // 32x32 アイコンハンドル
+        hCursor: nativeword;                                // カーソルハンドル
+        hbrBackground: nativeword;                          // 背景色ハンドル (+1)
         lpszMenuName: pointer;                              // デフォルトメニューのポインタ
         lpszClassName: pointer;                             // クラス名のポインタ
-        hIconSm: longword;                                  // 16x16 アイコンハンドル
+        hIconSm: nativeword;                                // 16x16 アイコンハンドル
     end;
 
+{$IFNDEF NOOLEDROP}
     // DROPFILES 構造体
     TDROPFILES = record
         pFiles: longword;                                   // ファイル一覧の開始インデックス
@@ -771,7 +799,7 @@ type
     // STGMEDIUM 構造体
     TSTGMEDIUM = record
         tymed: longword;                                    // データ転送に使用するストレージの種類
-        handle: longword;                                   // データのハンドル
+        handle: nativeword;                                 // データのハンドル
         pUnkForRelease: pointer;                            // ストレージ解放時にコールするインターフェイスのポインタ
     end;
 
@@ -819,13 +847,14 @@ type
         dwObjectCnt: longword;                              // データオブジェクト数
         Objects: array[0..15] of TDROPOBJECT;               // データオブジェクト情報
     end;
+{$ENDIF}
 
     // MEMORY_BASIC_INFORMATION 構造体
     TMEMORY_BASIC_INFORMATION = record
-        BaseAddress: longword;                              // 領域の開始アドレス
-        AllocationBase: longword;                           // 割り当ての開始アドレス
+        BaseAddress: nativeword;                            // 領域の開始アドレス
+        AllocationBase: nativeword;                         // 割り当ての開始アドレス
         AllocationProtect: longword;                        // 割り当て時の保護属性
-        RegionSize: longword;                               // 領域のサイズ
+        RegionSize: nativeword;                             // 領域のサイズ
         State: longword;                                    // 状態
         Protect: longword;                                  // 保護属性
         dwType: longword;                                   // 種類
@@ -835,7 +864,7 @@ type
     TPOWERBROADCAST_SETTING = record
         PowerSetting: TGUID;                                // 電源設定
         dwDataLength: longword;                             // データの長さ
-        Data: array of byte;                                // データ
+        Data: array[0..3] of byte;                          // データ (本来は可変長。 ディスプレイの電源状態は 4 バイト)
     end;
 
     // DRAWITEMSTRUCT 構造体
@@ -845,8 +874,8 @@ type
         itemID: longword;                                   // メニュー項目の識別子
         itemAction: longword;                               // 描画アクション
         itemState: longword;                                // 描画アクションが実行された後の表示状態
-        hwndItem: longword;                                 // ウィンドウハンドル、メニューハンドル
-        hDC: longword;                                      // デバイスコンテキストのハンドル
+        hwndItem: nativeword;                               // ウィンドウハンドル、メニューハンドル
+        hDC: nativeword;                                    // デバイスコンテキストのハンドル
         rcItem: TRECT;                                      // コントロールの境界
         itemData: pointer;                                  // アプリケーション定義の値
     end;
@@ -855,8 +884,8 @@ type
     TMENUBARINFO = record
         cbSize: longword;                                   // 構造体のサイズ
         rcBar: TRECT;                                       // メニューバーのサイズ
-        hMenu: longword;                                    // メニューハンドル
-        hwndMenu: longword;                                 // ウィンドウハンドル
+        hMenu: nativeword;                                  // メニューハンドル
+        hwndMenu: nativeword;                               // ウィンドウハンドル
         dwFlags: longword;                                  // フラグ
     end;
 
@@ -867,19 +896,19 @@ type
         fType: longword;                                    // メニュー項目の種類
         fState: longword;                                   // メニュー項目の状態
         wID: longword;                                      // メニュー項目の識別ID
-        hSubMenu: longword;                                 // サブメニューハンドル
-        hbmpChecked: longword;                              // 選択時のビットマップハンドル
-        hbmpUnchecked: longword;                            // 非選択時のビットマップハンドル
+        hSubMenu: nativeword;                               // サブメニューハンドル
+        hbmpChecked: nativeword;                            // 選択時のビットマップハンドル
+        hbmpUnchecked: nativeword;                          // 非選択時のビットマップハンドル
         dwItemData: pointer;                                // アプリケーション定義の値
         dwTypeData: pointer;                                // メニュー項目の内容
         cch: longword;                                      // メニュー項目のテキストの長さ (文字単位)
-        hbmpItem: longword;                                 // ビットマップハンドル
+        hbmpItem: nativeword;                               // ビットマップハンドル
     end;
 
     // UAHMENU 構造体
     TUAHMENU = record
-        hMenu: longword;                                    // メニューハンドル
-        hDC: longword;                                      // デバイスコンテキストのハンドル
+        hMenu: nativeword;                                  // メニューハンドル
+        hDC: nativeword;                                    // デバイスコンテキストのハンドル
         dwFlags: longword;                                  // フラグ
     end;
 
@@ -926,7 +955,7 @@ type
         fApplyOverlay: longbool;                            // 影とアウトライン効果の上にテキストを描画
         iGlowSize: longint;                                 // 光彩のサイズ
         pfnDrawTextCallback: pointer;                       // コールバック関数のポインタ
-        lParam: longword;                                   // コールバック関数のパラメータ
+        lParam: nativeword;                                 // コールバック関数のパラメータ
     end;
 
 {$IFDEF TRANSMITSPCLPT}
@@ -950,38 +979,6 @@ type
     end;
 {$ENDIF}
 
-{$IFDEF ITASKBARLIST3}
-    // ITASKBARLIST3VTBL 構造体
-    TITASKBARLIST3VTBL = record
-        COMITaskbarListQueryInterface: function(lpTaskbarList: pointer; priid: pointer; lplpDropSource: pointer): longword; stdcall;
-        COMITaskbarListAddRef: function(lpTaskbarList: pointer): longword; stdcall;
-        COMITaskbarListRelease: function(lpTaskbarList: pointer): longword; stdcall;
-        COMITaskbarListHrInit: procedure(lpTaskbarList: pointer); stdcall;
-        COMITaskbarListAddTab: procedure(lpTaskbarList: pointer; hWnd: longword); stdcall;
-        COMITaskbarListDeleteTab: procedure(lpTaskbarList: pointer; hWnd: longword); stdcall;
-        COMITaskbarListActiveTab: procedure(lpTaskbarList: pointer; hWnd: longword); stdcall;
-        COMITaskbarListSetActiveAlt: procedure(lpTaskbarList: pointer; hWnd: longword); stdcall;
-        COMITaskbarList2MarkFullscreenWindow: procedure(lpTaskbarList: pointer; hWnd: longword; fFullscreen: longbool); stdcall;
-        COMITaskbarList3SetProgressValue: procedure(lpTaskbarList: pointer; hWnd: longword; ullCompleted: int64; ullTotal: int64); stdcall;
-        COMITaskbarList3SetProgressState: procedure(lpTaskbarList: pointer; hWnd: longword; tbpFlags: longword); stdcall;
-        COMITaskbarList3RegisterTab: procedure(lpTaskbarList: pointer; hWndTab: longword; hWndMDI: longword); stdcall;
-        COMITaskbarList3UnregisterTab: procedure(lpTaskbarList: pointer; hWndTab: longword); stdcall;
-        COMITaskbarList3SetTabOrder: procedure(lpTaskbarList: pointer; hWndTab: longword; hWndInsertBefore: longword); stdcall;
-        COMITaskbarList3SetTabActive: procedure(lpTaskbarList: pointer; hWndTab: longword; hWndMDI: longword; tbatFlags: longword); stdcall;
-        COMITaskbarList3ThumbBarAddButtons: procedure(lpTaskbarList: pointer; hWnd: longword; cButtons: longword; pButton: pointer); stdcall;
-        COMITaskbarList3ThumbBarUpdateButtons: procedure(lpTaskbarList: pointer; hWnd: longword; cButtons: longword; pButton: pointer); stdcall;
-        COMITaskbarList3ThumbBarSetImageList: procedure(lpTaskbarList: pointer; hWnd: longword; himl: longword); stdcall;
-        COMITaskbarList3SetOverlayIcon: procedure(lpTaskbarList: pointer; hWnd: longword; hIcon: longword; pszDescription: pointer); stdcall;
-        COMITaskbarList3SetThumbnailTooltip: procedure(lpTaskbarList: pointer; hWnd: longword; pszTip: pointer); stdcall;
-        COMITaskbarList3SetThumbnailClip: procedure(lpTaskbarList: pointer; hWnd: longword; prcClip: longword); stdcall;
-    end;
-
-    // ITASKBARLIST3 構造体
-    TITASKBARLIST3 = record
-        lpVtbl: pointer;                                    // インターフェイスのポインタ
-    end;
-{$ENDIF}
-
 {$IFDEF COMNOEXCEPTION}
     // IGLOBALOPTIONSVTBL 構造体
     TIGLOBALOPTIONSVTBL = record
@@ -998,25 +995,177 @@ type
     end;
 {$ENDIF}
 
-{$IFNDEF FREEPASCAL}
-    // 型エイリアス
-    utf8string = type string;
+{$IFNDEF NOSMTC}
+    // ISYSTEMMEDIATRANSPORTCONTROLSINTEROPVTBL 構造体
+    TISMTCINTEROPVTBL = record
+        COMISMTCInteropQueryInterface: function(lpInterop: pointer; priid: pointer; lplpInterop: pointer): longword; stdcall;
+        COMISMTCInteropAddRef: function(lpInterop: pointer): longword; stdcall;
+        COMISMTCInteropRelease: function(lpInterop: pointer): longword; stdcall;
+        COMISMTCInteropGetIids: function(lpInterop: pointer; lpCount: pointer; lplpIids: pointer): longword; stdcall;
+        COMISMTCInteropGetRuntimeClassName: function(lpInterop: pointer; lpClassName: pointer): longword; stdcall;
+        COMISMTCInteropGetTrustLevel: function(lpInterop: pointer; lpTrustLevel: pointer): longword; stdcall;
+        COMISMTCInteropGetForWindow: function(lpInterop: pointer; hWnd: nativeword; riid: pointer; lplpSMTC: pointer): longword; stdcall;
+    end;
+
+    // ISYSTEMMEDIATRANSPORTCONTROLSINTEROP 構造体
+    TISMTCINTEROP = record
+        lpVtbl: ^TISMTCINTEROPVTBL;                         // インターフェイスのポインタ
+    end;
+
+    // ISYSTEMMEDIATRANSPORTCONTROLSVTBL 構造体
+    TISMTCVTBL = record
+        COMISMTCQueryInterface: function(lpSMTC: pointer; priid: pointer; lplpSMTC: pointer): longword; stdcall;
+        COMISMTCAddRef: function(lpSMTC: pointer): longword; stdcall;
+        COMISMTCRelease: function(lpSMTC: pointer): longword; stdcall;
+        COMISMTCGetIids: function(lpSMTC: pointer; lpCount: pointer; lplpIids: pointer): longword; stdcall;
+        COMISMTCGetRuntimeClassName: function(lpSMTC: pointer; lpClassName: pointer): longword; stdcall;
+        COMISMTCGetTrustLevel: function(lpSMTC: pointer; lpTrustLevel: pointer): longword; stdcall;
+        COMISMTCGetPlaybackStatus: function(lpSMTC: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCPutPlaybackStatus: function(lpSMTC: pointer; dwValue: longword): longword; stdcall;
+        COMISMTCGetDisplayUpdater: function(lpSMTC: pointer; lplpUpdater: pointer): longword; stdcall;
+        COMISMTCGetSoundLevel: function(lpSMTC: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCGetIsEnabled: function(lpSMTC: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCPutIsEnabled: function(lpSMTC: pointer; dwValue: longword): longword; stdcall;
+        COMISMTCGetIsPlayEnabled: function(lpSMTC: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCPutIsPlayEnabled: function(lpSMTC: pointer; dwValue: longword): longword; stdcall;
+        COMISMTCGetIsStopEnabled: function(lpSMTC: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCPutIsStopEnabled: function(lpSMTC: pointer; dwValue: longword): longword; stdcall;
+        COMISMTCGetIsPauseEnabled: function(lpSMTC: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCPutIsPauseEnabled: function(lpSMTC: pointer; dwValue: longword): longword; stdcall;
+        COMISMTCGetIsRecordEnabled: function(lpSMTC: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCPutIsRecordEnabled: function(lpSMTC: pointer; dwValue: longword): longword; stdcall;
+        COMISMTCGetIsFastForwardEnabled: function(lpSMTC: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCPutIsFastForwardEnabled: function(lpSMTC: pointer; dwValue: longword): longword; stdcall;
+        COMISMTCGetIsRewindEnabled: function(lpSMTC: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCPutIsRewindEnabled: function(lpSMTC: pointer; dwValue: longword): longword; stdcall;
+        COMISMTCGetIsPreviousEnabled: function(lpSMTC: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCPutIsPreviousEnabled: function(lpSMTC: pointer; dwValue: longword): longword; stdcall;
+        COMISMTCGetIsNextEnabled: function(lpSMTC: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCPutIsNextEnabled: function(lpSMTC: pointer; dwValue: longword): longword; stdcall;
+        COMISMTCGetIsChannelUpEnabled: function(lpSMTC: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCPutIsChannelUpEnabled: function(lpSMTC: pointer; dwValue: longword): longword; stdcall;
+        COMISMTCGetIsChannelDownEnabled: function(lpSMTC: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCPutIsChannelDownEnabled: function(lpSMTC: pointer; dwValue: longword): longword; stdcall;
+        COMISMTCAddButtonPressed: function(lpSMTC: pointer; lpHandler: pointer; lpToken: pointer): longword; stdcall;
+        COMISMTCRemoveButtonPressed: function(lpSMTC: pointer; qwToken: int64): longword; stdcall;
+        COMISMTCAddPropertyChanged: function(lpSMTC: pointer; lpHandler: pointer; lpToken: pointer): longword; stdcall;
+        COMISMTCRemovePropertyChanged: function(lpSMTC: pointer; qwToken: int64): longword; stdcall;
+    end;
+
+    // ISYSTEMMEDIATRANSPORTCONTROLS 構造体
+    TISMTC = record
+        lpVtbl: ^TISMTCVTBL;                                // インターフェイスのポインタ
+    end;
+
+    // ISYSTEMMEDIATRANSPORTCONTROLSDISPLAYUPDATERVTBL 構造体
+    TISMTCDISPLAYUPDATERVTBL = record
+        COMISMTCDisplayUpdaterQueryInterface: function(lpUpdater: pointer; priid: pointer; lplpUpdater: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterAddRef: function(lpUpdater: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterRelease: function(lpUpdater: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterGetIids: function(lpUpdater: pointer; lpCount: pointer; lplpIids: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterGetRuntimeClassName: function(lpUpdater: pointer; lpClassName: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterGetTrustLevel: function(lpUpdater: pointer; lpTrustLevel: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterGetType: function(lpUpdater: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterPutType: function(lpUpdater: pointer; dwValue: longword): longword; stdcall;
+        COMISMTCDisplayUpdaterGetAppMediaId: function(lpUpdater: pointer; lpValue: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterPutAppMediaId: function(lpUpdater: pointer; hValue: nativeword): longword; stdcall;
+        COMISMTCDisplayUpdaterGetThumbnail: function(lpUpdater: pointer; lplpThumbnail: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterPutThumbnail: function(lpUpdater: pointer; lpThumbnail: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterGetMusicProperties: function(lpUpdater: pointer; lplpMusic: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterGetVideoProperties: function(lpUpdater: pointer; lplpVideo: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterGetImageProperties: function(lpUpdater: pointer; lplpImage: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterCopyFromFileAsync: function(lpUpdater: pointer; dwType: longword; lpSource: pointer; lplpOperation: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterClearAll: function(lpUpdater: pointer): longword; stdcall;
+        COMISMTCDisplayUpdaterUpdate: function(lpUpdater: pointer): longword; stdcall;
+    end;
+
+    // ISYSTEMMEDIATRANSPORTCONTROLSDISPLAYUPDATER 構造体
+    TISMTCDISPLAYUPDATER = record
+        lpVtbl: ^TISMTCDISPLAYUPDATERVTBL;                  // インターフェイスのポインタ
+    end;
+
+    // IMUSICDISPLAYPROPERTIESVTBL 構造体
+    TIMUSICDISPLAYPROPERTIESVTBL = record
+        COMIMusicDisplayPropertiesQueryInterface: function(lpMusic: pointer; priid: pointer; lplpMusic: pointer): longword; stdcall;
+        COMIMusicDisplayPropertiesAddRef: function(lpMusic: pointer): longword; stdcall;
+        COMIMusicDisplayPropertiesRelease: function(lpMusic: pointer): longword; stdcall;
+        COMIMusicDisplayPropertiesGetIids: function(lpMusic: pointer; lpCount: pointer; lplpIids: pointer): longword; stdcall;
+        COMIMusicDisplayPropertiesGetRuntimeClassName: function(lpMusic: pointer; lpClassName: pointer): longword; stdcall;
+        COMIMusicDisplayPropertiesGetTrustLevel: function(lpMusic: pointer; lpTrustLevel: pointer): longword; stdcall;
+        COMIMusicDisplayPropertiesGetTitle: function(lpMusic: pointer; lpValue: pointer): longword; stdcall;
+        COMIMusicDisplayPropertiesPutTitle: function(lpMusic: pointer; hValue: nativeword): longword; stdcall;
+        COMIMusicDisplayPropertiesGetAlbumArtist: function(lpMusic: pointer; lpValue: pointer): longword; stdcall;
+        COMIMusicDisplayPropertiesPutAlbumArtist: function(lpMusic: pointer; hValue: nativeword): longword; stdcall;
+        COMIMusicDisplayPropertiesGetArtist: function(lpMusic: pointer; lpValue: pointer): longword; stdcall;
+        COMIMusicDisplayPropertiesPutArtist: function(lpMusic: pointer; hValue: nativeword): longword; stdcall;
+    end;
+
+    // IMUSICDISPLAYPROPERTIES 構造体
+    TIMUSICDISPLAYPROPERTIES = record
+        lpVtbl: ^TIMUSICDISPLAYPROPERTIESVTBL;              // インターフェイスのポインタ
+    end;
+
+    // ISYSTEMMEDIATRANSPORTCONTROLSBUTTONPRESSEDEVENTARGSVTBL 構造体
+    TISMTCBUTTONPRESSEDEVENTARGSVTBL = record
+        COMISMTCButtonPressedEventArgsQueryInterface: function(lpArgs: pointer; priid: pointer; lplpArgs: pointer): longword; stdcall;
+        COMISMTCButtonPressedEventArgsAddRef: function(lpArgs: pointer): longword; stdcall;
+        COMISMTCButtonPressedEventArgsRelease: function(lpArgs: pointer): longword; stdcall;
+        COMISMTCButtonPressedEventArgsGetIids: function(lpArgs: pointer; lpCount: pointer; lplpIids: pointer): longword; stdcall;
+        COMISMTCButtonPressedEventArgsGetRuntimeClassName: function(lpArgs: pointer; lpClassName: pointer): longword; stdcall;
+        COMISMTCButtonPressedEventArgsGetTrustLevel: function(lpArgs: pointer; lpTrustLevel: pointer): longword; stdcall;
+        COMISMTCButtonPressedEventArgsGetButton: function(lpArgs: pointer; lpValue: pointer): longword; stdcall;
+    end;
+
+    // ISYSTEMMEDIATRANSPORTCONTROLSBUTTONPRESSEDEVENTARGS 構造体
+    TISMTCBUTTONPRESSEDEVENTARGS = record
+        lpVtbl: ^TISMTCBUTTONPRESSEDEVENTARGSVTBL;          // インターフェイスのポインタ
+    end;
+
+    // SMTCBUTTONPRESSEDHANDLERVTBL 構造体 (TypedEventHandler<SystemMediaTransportControls, ButtonPressedEventArgs>)
+    TSMTCBUTTONPRESSEDHANDLERVTBL = record
+        COMSMTCButtonPressedHandlerQueryInterface: pointer; // QueryInterface 関数のポインタ
+        COMSMTCButtonPressedHandlerAddRef: pointer;         // AddRef 関数のポインタ
+        COMSMTCButtonPressedHandlerRelease: pointer;        // Release 関数のポインタ
+        COMSMTCButtonPressedHandlerInvoke: pointer;         // Invoke 関数のポインタ
+    end;
+
+    // SMTCBUTTONPRESSEDHANDLER 構造体
+    TSMTCBUTTONPRESSEDHANDLER = record
+        lpVtbl: pointer;                                    // インターフェイスのポインタ
+        dwRefCnt: longword;                                 // 参照カウント
+        hWnd: nativeword;                                   // 通知先のウィンドウハンドル
+    end;
+
+    // SMTC 構造体
+    TSMTC = record
+        hCombase: nativeword;                               // COMBASE.DLL ハンドル
+        ISmtc: ^TISMTC;                                     // SMTC インターフェイス
+        qwToken: int64;                                     // ボタン通知の登録トークン
+        dwStatus: longword;                                 // 通知済みの再生状態
+        bUnsupported: longbool;                             // SMTC 未対応フラグ
+        dwMediaKeyGroup: longword;                          // 最後に処理したメディアキーの種類
+        dwMediaKeyTick: longword;                           // 最後に処理したメディアキーの時刻
+        bMediaKeySMTC: longbool;                            // 最後に処理したメディアキーの経路 (true: SMTC)
+        RoGetActivationFactory: function(activatableClassId: nativeword; iid: pointer; factory: pointer): longword; stdcall;
+        WindowsCreateString: function(sourceString: pointer; length: longword; str: pointer): longword; stdcall;
+        WindowsDeleteString: function(str: nativeword): longword; stdcall;
+    end;
 {$ENDIF}
 
     // CLASS クラス
     CCLASS = class
     private
     public
-        procedure CreateClass(lpWindowProc: pointer; hThisInstance: longword; const sClassName: utf8string; dwStyle: longword; lpIcon: pointer;
-            lpSmallIcon: pointer; hCursor: longword; hbrBackground: longword);
-        procedure DeleteClass(hThisInstance: longword; const sClassName: utf8string);
+        procedure CreateClass(lpWindowProc: pointer; hThisInstance: nativeword; const sClassName: utf8string; dwStyle: longword; lpIcon: pointer;
+            lpSmallIcon: pointer; hCursor: nativeword; hbrBackground: nativeword);
+        procedure DeleteClass(hThisInstance: nativeword; const sClassName: utf8string);
     end;
 
     // FONT クラス
     CFONT = class
     private
     public
-        hFont: longword;                                    // フォントハンドル
+        hFont: nativeword;                                  // フォントハンドル
         procedure CreateFont(const sFontName: utf8string; nHeight: longint; nWidth: longint; bBold: longbool; bItalic: longbool; bUnderLine: longbool;
             bStrike: longbool);
         procedure DeleteFont();
@@ -1026,17 +1175,17 @@ type
     CMENU = class
     private
     public
-        hMenu: longword;                                    // メニューハンドル
+        hMenu: nativeword;                                  // メニューハンドル
         procedure AppendMenu(dwID: longword; const sString: utf8string); overload;
         procedure AppendMenu(dwID: longword; const sString: utf8string; bRadio: longbool); overload;
-        procedure AppendMenu(dwID: longword; const sString: utf8string; hSubMenuID: longword); overload;
+        procedure AppendMenu(dwID: longword; const sString: utf8string; hSubMenuID: nativeword); overload;
         procedure AppendSeparator();
         procedure CreateMenu();
         procedure CreatePopupMenu();
         procedure DeleteMenu();
         procedure InsertMenu(dwID: longword; dwAfterId: longword; const sString: utf8string); overload;
         procedure InsertMenu(dwID: longword; dwAfterId: longword; const sString: utf8string; bRadio: longbool); overload;
-        procedure InsertMenu(dwID: longword; dwAfterId: longword; const sString: utf8string; hSubMenuID: longword); overload;
+        procedure InsertMenu(dwID: longword; dwAfterId: longword; const sString: utf8string; hSubMenuID: nativeword); overload;
         procedure InsertSeparator(dwId: longword);
         procedure RemoveItem(dwId: longword);
         procedure SetMenuCheck(dwID: longword; bCheck: longbool);
@@ -1047,20 +1196,20 @@ type
     CMENUBAR = class(CMENU)
     private
     public
-        function  DrawMenuBar(hWnd: longword; lParam: longword): longword;
-        procedure DrawMenuBorder(hWnd: longword);
-        function  DrawMenuItem(hWnd: longword; lParam: longword): longword;
+        function  DrawMenuBar(hWnd: nativeword; lParam: nativeword): nativeword;
+        procedure DrawMenuBorder(hWnd: nativeword);
+        function  DrawMenuItem(hWnd: nativeword; lParam: nativeword): nativeword;
     end;
 
     // WINDOW クラス
     CWINDOW = class
     private
     public
-        hWnd: longword;                                     // ウィンドウハンドル
+        hWnd: nativeword;                                   // ウィンドウハンドル
         bMessageBox: longbool;                              // メッセージボックスフラグ
-        procedure CreateItem(hThisInstance: longword; hMainWnd: longword; hFont: longword; const sItemName: utf8string; const sCaption: utf8string;
+        procedure CreateItem(hThisInstance: nativeword; hMainWnd: nativeword; hFont: nativeword; const sItemName: utf8string; const sCaption: utf8string;
             dwItemID: longword; dwStylePlus: longword; dwStyleExPlus: longword; Box: TBOX);
-        procedure CreateWindow(hThisInstance: longword; const sClassName: utf8string; const sWndName: utf8string; dwStylePlus: longword;
+        procedure CreateWindow(hThisInstance: nativeword; const sClassName: utf8string; const sWndName: utf8string; dwStylePlus: longword;
             dwStyleExPlus: longword; Box: TBOX);
         procedure DeleteWindow();
         function  GetCaption(dwSize: longint): utf8string;
@@ -1071,12 +1220,12 @@ type
         function  Invalidate(): longbool;
         function  MessageBox(const sText: utf8string): longint; overload;
         function  MessageBox(const sText: utf8string; const sCaption: utf8string; uType: longword): longint; overload;
-        function  PostMessage(msg: longword; wParam: longword; lParam: longword): longbool;
-        function  SendMessage(msg: longword; wParam: longword): longword; overload;
-        function  SendMessage(msg: longword; wParam: longword; lParam: longword): longword; overload;
-        function  SendMessage(msg: longword; wParam: longword; lParam: pointer): longword; overload;
-        function  SendMessageA(msg: longword; wParam: longword; lParam: pointer): longword; overload;
-        function  SendMessageA(msg: longword; wParam: longword; lParam: pointer; dwParamSize: longword): longword; overload;
+        function  PostMessage(msg: longword; wParam: nativeword; lParam: nativeword): longbool;
+        function  SendMessage(msg: longword; wParam: nativeword): nativeword; overload;
+        function  SendMessage(msg: longword; wParam: nativeword; lParam: nativeword): nativeword; overload;
+        function  SendMessage(msg: longword; wParam: nativeword; lParam: pointer): nativeword; overload;
+        function  SendMessageA(msg: longword; wParam: nativeword; lParam: pointer): nativeword; overload;
+        function  SendMessageA(msg: longword; wParam: nativeword; lParam: pointer; dwParamSize: longword): nativeword; overload;
         procedure SetCaption(const sCaption: utf8string);
         procedure SetWindowEnable(bEnable: longbool);
         procedure SetWindowPosition(nLeft: longint; nTop: longint; nWidth: longint; nHeight: longint);
@@ -1089,9 +1238,9 @@ type
     CBUTTON = class(CWINDOW)
     private
     public
-        procedure CreateItem(hThisInstance: longword; hMainWnd: longword; hFont: longword; const sItemName: utf8string; const sCaption: utf8string;
+        procedure CreateItem(hThisInstance: nativeword; hMainWnd: nativeword; hFont: nativeword; const sItemName: utf8string; const sCaption: utf8string;
             dwItemID: longword; dwStylePlus: longword; Box: TBOX);
-        function  DrawItem(lParam: longword; bHighlight: longbool): longword;
+        function  DrawItem(lParam: nativeword; bHighlight: longbool): nativeword;
     end;
 
     // WINDOWMAIN クラス
@@ -1151,12 +1300,12 @@ type
         cwButtonListDown: CBUTTON;                          // ウィンドウクラス (下へボタン)
     public
         procedure AppendList();
-        procedure CloseIfNotDisk(var hFile: longword);
-        function  CreateWindow(hThisInstance: longword; const sClassName: utf8string): longword;
+        procedure CloseIfNotDisk(var hFile: nativeword);
+        function  CreateWindow(hThisInstance: nativeword; const sClassName: utf8string): longword;
         procedure DeleteWindow();
-        procedure DragFile(msg: longword; wParam: longword; lParam: longword);
+        procedure DragFile(msg: longword; wParam: nativeword; lParam: nativeword);
         procedure DrawInfo(pApuData: pointer; bWave: longbool);
-        function  DropFile(dwParam: longword): longword;
+        function  DropFile(dwParam: nativeword): longword;
         procedure EnterThreadAbortScript700();
         procedure GetFileTitle(const sPath: utf8string; lpTarget: pointer);
         function  GetFileType(const sPath: utf8string; bShowMsg: longbool; bScript700: longbool): longword;
@@ -1184,7 +1333,11 @@ type
         procedure SetChangeInfo(bForce: longbool; dwValue: longint);
         procedure SetFunction(dwFlag: longint; dwType: longword);
         procedure SetGraphic();
-        procedure SetTabFocus(hWnd: longword; bNext: longbool);
+        procedure SetMediaKey();
+{$IFNDEF NOSMTC}
+        procedure SetSMTC(bEnable: longbool);
+{$ENDIF}
+        procedure SetTabFocus(hWnd: nativeword; bNext: longbool);
         procedure ShowErrMsg(dwCode: longword);
         function  SPCLoad(const sPath: utf8string; bAutoPlay: longbool; bConsole: longbool): longbool;
         procedure SPCOption();
@@ -1197,6 +1350,10 @@ type
         procedure UpdateDevice(dwDeviceID: longint; dwFlag: longword);
         procedure UpdateInfo(bRedraw: longbool);
         procedure UpdateMenu();
+{$IFNDEF NOSMTC}
+        procedure UpdateSMTCDisplay();
+        procedure UpdateSMTCStatus();
+{$ENDIF}
         procedure UpdateTitle(dwFlag: longword);
         procedure UpdateWindow();
         procedure WaveClose(bForce: longbool);
@@ -1208,9 +1365,9 @@ type
         procedure WaveQuit();
         procedure WaveReset(bForce: longbool);
         function  WaveResume(): longbool;
-        function  WaveSave(const sPath: utf8string; bShift: longbool; bQuiet: longbool; hError: longword): longbool;
+        function  WaveSave(const sPath: utf8string; bShift: longbool; bQuiet: longbool; hError: nativeword): longbool;
         procedure WaveStart();
-        function  WindowProc(hWnd: longword; msg: longword; wParam: longword; lParam: longword; var dwDef: longword): longword;
+        function  WindowProc(hWnd: nativeword; msg: longword; wParam: nativeword; lParam: nativeword; var dwDef: longword): nativeword;
     end;
 
 
@@ -1550,9 +1707,9 @@ const
     HTVSCROLL = 7;
     HTZOOM = 9;
     HWND_BOTTOM = $1;
-    HWND_NOTOPMOST = $FFFFFFFE;
+    HWND_NOTOPMOST = nativeword(-2);
     HWND_TOP = $0;
-    HWND_TOPMOST = $FFFFFFFF;
+    HWND_TOPMOST = nativeword(-1);
     IDABORT = $3;
     IDCANCEL = $2;
     IDIGNORE = $5;
@@ -2680,7 +2837,8 @@ const
     GMEM_ZEROINIT = $40;
     GHND = GMEM_MOVEABLE or GMEM_ZEROINIT;
     GPTR = GMEM_FIXED or GMEM_ZEROINIT;
-    INVALID_HANDLE_VALUE = $FFFFFFFF;
+    INVALID_FILE_ATTRIBUTES = $FFFFFFFF;
+    INVALID_HANDLE_VALUE = nativeword(-1);
 
     DONT_RESOLVE_DLL_REFERENCES = $1;
     LOAD_IGNORE_CODE_AUTHZ_LEVEL = $10;
@@ -2800,40 +2958,26 @@ const
     MM_WOM_DONE = $3BD;
     MM_WOM_OPEN = $3BB;
 
-{$IFDEF ITASKBARLIST3}
-    CLSCTX_INPROC_SERVER = $1;
-    CLSCTX_INPROC_HANDLER = $2;
-    CLSCTX_LOCAL_SERVER = $4;
-    CLSCTX_INPROC_SERVER16 = $8;
-    CLSCTX_REMOTE_SERVER = $10;
-    CLSCTX_INPROC_HANDLER16 = $20;
-    CLSCTX_RESERVED1 = $40;
-    CLSCTX_RESERVED2 = $80;
-    CLSCTX_RESERVED3 = $100;
-    CLSCTX_RESERVED4 = $200;
-    CLSCTX_NO_CODE_DOWNLOAD = $400;
-    CLSCTX_RESERVED5 = $800;
-    CLSCTX_NO_CUSTOM_MARSHAL = $1000;
-    CLSCTX_ENABLE_CODE_DOWNLOAD = $2000;
-    CLSCTX_NO_FAILURE_LOG = $4000;
-    CLSCTX_DISABLE_AAA = $8000;
-    CLSCTX_ENABLE_AAA = $10000;
-    CLSCTX_FROM_DEFAULT_CONTEXT = $20000;
-    CLSCTX_ACTIVATE_32_BIT_SERVER = $40000;
-    CLSCTX_ACTIVATE_64_BIT_SERVER = $80000;
-    CLSCTX_ENABLE_CLOAKING = $100000;
-    CLSCTX_APPCONTAINER = $400000;
-    CLSCTX_ACTIVATE_AAA_AS_IU = $800000;
-    CLSCTX_PS_DLL = $80000000;
-{$ENDIF}
-
 {$IFDEF COMNOEXCEPTION}
-{$IFNDEF ITASKBARLIST3}
     CLSCTX_INPROC_SERVER = $1;
-{$ENDIF}
     COMGLB_EXCEPTION_HANDLING = $1;
     COMGLB_EXCEPTION_DONOT_HANDLE_FATAL = $1;
     COMGLB_EXCEPTION_DONOT_HANDLE_ANY = $2;
+{$ENDIF}
+
+{$IFNDEF NOSMTC}
+    MEDIA_KEY_DUPLICATE_TIME = 300;                         // 二重検知間隔 (ミリ秒)
+    SMTC_BUTTON_NEXT = 6;
+    SMTC_BUTTON_PAUSE = 1;
+    SMTC_BUTTON_PLAY = 0;
+    SMTC_BUTTON_PREVIOUS = 7;
+    SMTC_BUTTON_STOP = 2;
+    SMTC_CLASS_NAME: utf8string = 'Windows.Media.SystemMediaTransportControls';
+    SMTC_PLAYBACK_TYPE_MUSIC = 1;
+    SMTC_STATUS_CLOSED = 0;
+    SMTC_STATUS_PAUSED = 4;
+    SMTC_STATUS_PLAYING = 3;
+    SMTC_STATUS_STOPPED = 2;
 {$ENDIF}
 
     // SNES SPC700 Player 本体の設定
@@ -2865,8 +3009,14 @@ const
     COPY_SIZE_PATH = BUFFER_SIZE_PATH - 1;
     COPY_SIZE_TITLE = BUFFER_SIZE_TITLE - 1;
 
-    CLASS_NAME: utf8string = 'SSDLabo_SPCPLAY';  // 互換性維持のため変更しない
+    CLASS_NAME: utf8string = 'SSDLabo_SPCPLAY';             // 互換性維持のため変更しない
+{$IFDEF CPU64}
+    BUILD_MODE: utf8string = '                                             x64';
+    SNESAPU_FILE: utf8string = 'snesapu.dll';               // snesapu_x64.dll
+{$ELSE}
+    BUILD_MODE: utf8string = '                                             x86';
     SNESAPU_FILE: utf8string = 'snesapu.dll';
+{$ENDIF}
 {$IFDEF TRANSMITSPCCBK}
     SNESAPU_FILE_3RD: utf8string = 'snesapu-3rd\snesapu.dll';
 {$ENDIF}
@@ -2877,7 +3027,7 @@ const
     SECTION_USER_POLICY: utf8string = '[USER POLICY]';
     SECTION_USER_POLICY_HELP: utf8string = '# You can adjust the behavior of SPCPLAY to suit your preferences.';
     SECTION_APP_SETTING: utf8string = '[APP SETTING]';
-    SECTION_APP_SETTING_HELP: utf8string = '# DO NOT TOUCH! You should change the settings from within SPCPLAY.';
+    SECTION_APP_SETTING_HELP: utf8string = '# DO NOT TOUCH! Change these settings from within SPCPLAY.';
     BUFFER_LENGTH = 13;
     BUFFER_START = BUFFER_LENGTH + 1;
     BUFFER_AMP_____: utf8string = 'AMP      0 : ';
@@ -2905,6 +3055,7 @@ const
     BUFFER_LEFT____: utf8string = 'LEFT     0 : ';
     BUFFER_LISTHGT_: utf8string = 'LISTHGT  0 : ';
     BUFFER_LISTMAX_: utf8string = 'LISTMAX  0 : ';
+    BUFFER_MEDIAKEY: utf8string = 'MEDIAKEY 0 : ';
     BUFFER_MUTE____: utf8string = 'MUTE     0 : ';
     BUFFER_NEXTLENG: utf8string = 'NEXTLENG 0 : ';
     BUFFER_NOISE___: utf8string = 'NOISE    0 : ';
@@ -3108,7 +3259,9 @@ const
     TIMER_ID_OPTION_DISPLAY = $2;                           // オプション情報表示
     TIMER_ID_OPTION_LOCK = $3;                              // オプション変更ロック
     TIMER_ID_REDRAW_RESUME = $4;                            // サスペンド復帰後のウィンドウ再描画
+    TIMER_ID_MEDIA_KEY = $5;                                // メディアキー再登録
     TIMER_INTERVAL_READY = 0;                               // 準備完了までの遅延時間
+    TIMER_INTERVAL_MEDIA_KEY = 3000;                        // メディアキー再登録の間隔
 
     TITLE_HIDE = $0;                                        // 非表示
     TITLE_NORMAL = $100;                                    // 標準
@@ -3275,6 +3428,7 @@ const
     INTER_CUBIC = 2;                                        // 三次曲線補間処理
     INTER_GAUSS = 3;                                        // 実機ガウス分布補間処理
     INTER_SINC = 4;                                         // シンク関数補間処理
+    INTER_BSINC = 5;                                        // 帯域制限シンク関数補間処理
     INTER_GAUSS4 = 7;                                       // ガウス関数補間処理
 
     PITCH_NORMAL = 32000;                                   // 標準
@@ -3416,10 +3570,10 @@ const
     MENU_SETUP_RATE_VALUE: array[0..MENU_SETUP_RATE_SIZE - 1] of longword =
         (8000, 10000, 11025, 12000, 16000, 20000, 22050, 24000, 32000, 40000, 44100, 48000, 64000, 80000, 88200, 96000);
     MENU_SETUP_INTER = 30;
-    MENU_SETUP_INTER_SIZE = 6;
+    MENU_SETUP_INTER_SIZE = 7;
     MENU_SETUP_INTER_BASE = 300;
     MENU_SETUP_INTER_VALUE: array[0..MENU_SETUP_INTER_SIZE - 1] of longword =
-        (INTER_NONE, INTER_LINEAR, INTER_CUBIC, INTER_GAUSS, INTER_SINC, INTER_GAUSS4);
+        (INTER_NONE, INTER_LINEAR, INTER_CUBIC, INTER_GAUSS, INTER_GAUSS4, INTER_SINC, INTER_BSINC);
     MENU_SETUP_PITCH = 31;
     MENU_SETUP_PITCH_SIZE = 3;
     MENU_SETUP_PITCH_BASE = 310; // +20
@@ -3508,6 +3662,7 @@ const
     MENU_SETUP_OTHERS = 65;
     MENU_SETUP_TOPMOST = 650;
     MENU_SETUP_NOSLEEP = 651;
+    MENU_SETUP_MEDIAKEY = 652;
     MENU_LIST_PLAY = 700;
     MENU_LIST_PLAY_SELECT = 701;
     MENU_LIST_PLAY_SIZE = 6;
@@ -3582,39 +3737,39 @@ const
         (0, 0, 1, 5, 10, 15, 20, 25, 30, 33, 40, 50, 60, 67, 70, 75, 80, 90, 100, 110, 125, 133, 150, 200, 250, 300, 400, 500, 600, 700, 800);
 
     LANGUAGE_NUM = 2;                                       // ロケール数
-    ERROR_SNESAPU: array[0..1] of utf8string = ('SNESAPU.DLL の初期化に失敗しました。', 'Initializing SNESAPU.DLL is failed.');
-    ERROR_CHECKSUM: array[0..1] of utf8string = ('アプリケーションの起動に失敗しました。', 'Initializing application is failed.');
-    ERROR_FILE_READ: array[0..1] of utf8string = ('ファイルの読み込みに失敗しました。', 'Reading selected file is failed.');
-    ERROR_FILE_WRITE: array[0..1] of utf8string = ('ファイルの書き込みに失敗しました。', 'Writing selected file is failed.');
-    ERROR_DEVICE: array[0..1] of utf8string = ('サウンド デバイスの初期化に失敗しました。', 'Initializing selected sound device is failed.');
+    ERROR_SNESAPU: array[0..1] of utf8string = ('SNESAPU.DLL の初期化に失敗しました。', 'Failed to initialize SNESAPU.DLL.');
+    ERROR_INIT: array[0..1] of utf8string = ('アプリケーションの起動に失敗しました。', 'Failed to start the application.');
+    ERROR_FILE_READ: array[0..1] of utf8string = ('ファイルの読み込みに失敗しました。', 'Failed to read the selected file.');
+    ERROR_FILE_WRITE: array[0..1] of utf8string = ('ファイルの書き込みに失敗しました。', 'Failed to write the selected file.');
+    ERROR_DEVICE: array[0..1] of utf8string = ('サウンド デバイスの初期化に失敗しました。', 'Failed to initialize the selected sound device.');
     ERROR_CODE_1: array[0..1] of utf8string = (CRLF + '(エラー ', CRLF + '(ERROR ');
     ERROR_CODE_2: array[0..1] of utf8string = (')', ')');
     WARN_CLEAR_PLAYLIST: array[0..1] of utf8string = (
         'プレイリストをクリアしますか?' + CRLF + '※ この操作を行うと、元には戻せません。',
-        'Are you sure you want to clear your playlist?' + CRLF + '* This action cannot be reversed.');
+        'Are you sure you want to clear your playlist?' + CRLF + '* This action cannot be undone.');
     WARN_WAVE_SIZE_1: array[0..1] of utf8string = (
         'WAVE サウンド ファイルを作成しますか?' + CRLF + '出力先： ',
         'Are you sure you want to create a WAVE file?' + CRLF + 'Path: ');
     WARN_WAVE_SIZE_2: array[0..1] of utf8string = (
         CRLF + CRLF + '※ ファイル サイズは最大約 ',
-        CRLF + CRLF + '* Maximum size of created file will be about ');
+        CRLF + CRLF + '* The file will be up to about ');
     WARN_WAVE_SIZE_3: array[0..1] of utf8string = (
         'MB です。 同じ容量の空きが必要です。' + CRLF +
         '※ 処理が完了するまで時間がかかる場合があります。 情報表示エリアを右ボタンでダブルクリックすると、処理を中止できます。',
-        'MB, need this amount of free space on your disk.' + CRLF +
-        '* Processing might take time until completed, you can interrupt by double-click right button on the information area.');
+        ' MB. The same amount of free disk space is required.' + CRLF +
+        '* This may take a while. To cancel, double-click the information area with the right mouse button.');
     INFO_WAVE_PROC_CANCEL: array[0..1] of utf8string = ('※右ボタンのダブルクリックで中止',
-        '* Double-click right button to interrupt.');
+        '* Double-click with the right button to cancel.');
     INFO_WAVE_PROC_SPACE: array[0..1] of utf8string = ('                                        ', '                                   ');
     INFO_WAVE_PROC_START: utf8string = '  [ ';
     INFO_WAVE_PROC_END: utf8string = ' ]';
     INFO_WAVE_PROC_PROGRESS_ON: utf8string = '########################################';
     INFO_WAVE_PROC_PROGRESS_OFF: utf8string = '----------------------------------------';
     INFO_WAVE_PROC_PERCENT: array[0..1] of utf8string = (' ％完了', ' % completed');
-    INFO_WAVE_FINISH_1: array[0..1] of utf8string = ('WAVE サウンド ファイルを作成しました。', 'WAVE file was created successfully.');
+    INFO_WAVE_FINISH_1: array[0..1] of utf8string = ('WAVE サウンド ファイルを作成しました。', 'The WAVE file was created successfully.');
     INFO_WAVE_FINISH_2: array[0..1] of utf8string = ('※ ファイル サイズは約 ', '* File size is about ');
-    INFO_WAVE_FINISH_3: array[0..1] of utf8string = ('MB です。', 'MB.');
-    INFO_WAVE_CANCEL: array[0..1] of utf8string = ('WAVE サウンド ファイルの作成を中止しました。', 'WAVE file creation was interrupted.');
+    INFO_WAVE_FINISH_3: array[0..1] of utf8string = ('MB です。', ' MB.');
+    INFO_WAVE_CANCEL: array[0..1] of utf8string = ('WAVE サウンド ファイルの作成を中止しました。', 'WAVE file creation was canceled.');
     DIALOG_OPEN_FILTER: array[0..1] of utf8string = (
         'SNES SPC700 サウンド (*.spc)' + NULLCHAR + '*.spc;*.sp0;*.sp1;*.sp2;*.sp3;*.sp4;*.sp5;*.sp6;*.sp7;*.sp8;*.sp9' + NULLCHAR +
         'プレイリスト (*.lst)' + NULLCHAR + '*.lst' + NULLCHAR +
@@ -3655,8 +3810,8 @@ const
     STR_MENU_SETUP_PITCH_PLUS: array[0..1] of utf8string = ('＋&', '+ &');
     STR_MENU_SETUP_PITCH_MINUS: array[0..1] of utf8string = ('－&', '- &');
     STR_MENU_SETUP_PITCH_ZERO: utf8string = ' &0 ';
-    STR_MENU_SETUP_PITCH_ASYNC: array[0..1] of utf8string = ('演奏速度比と同期(&M)', '&Multiply by &Speed');
-    STR_MENU_SETUP_SEPARATE: array[0..1] of utf8string = ('左右拡散度(&E)', 'Stereo S&eparator');
+    STR_MENU_SETUP_PITCH_ASYNC: array[0..1] of utf8string = ('演奏速度比と同期(&Y)', 'S&ync with Speed');
+    STR_MENU_SETUP_SEPARATE: array[0..1] of utf8string = ('左右拡散度(&E)', 'Stereo S&eparation');
     STR_MENU_SETUP_FEEDBACK: array[0..1] of utf8string = ('フィードバック反転度(&F)', '&Feedback Mixer');
     STR_MENU_SETUP_SPEED: array[0..1] of utf8string = ('演奏速度(&S)', '&Speed');
     STR_MENU_SETUP_AMP: array[0..1] of utf8string = ('音量(&V)', '&Volume');
@@ -3667,7 +3822,7 @@ const
     STR_MENU_SETUP_TIME: array[0..1] of utf8string = ('演奏時間(&T)', 'Play &Time');
     STR_MENU_SETUP_TIME_DISABLE: array[0..1] of utf8string = ('無効/エンドレス(&D)', '&Disable/Endless');
     STR_MENU_SETUP_TIME_ID666: array[0..1] of utf8string = ('&ID666 時間設定を優先', 'Enable &ID666 Time');
-    STR_MENU_SETUP_TIME_DEFAULT: array[0..1] of utf8string = ('常に既定時間を使用(&E)', 'Always D&efault Time');
+    STR_MENU_SETUP_TIME_DEFAULT: array[0..1] of utf8string = ('常に既定時間を使用(&E)', 'Always Use D&efault Time');
     STR_MENU_SETUP_TIME_START: array[0..1] of utf8string = ('開始位置を設定(&S)', 'Set &Start Position Mark');
     STR_MENU_SETUP_TIME_LIMIT: array[0..1] of utf8string = ('終了位置を設定(&L)', 'Set &Limit Position Mark');
     STR_MENU_SETUP_TIME_RESET: array[0..1] of utf8string = ('位置をリセット(&R)', '&Reset Position Marks');
@@ -3676,15 +3831,16 @@ const
     STR_MENU_SETUP_INFO_BMPFONT: array[0..1] of utf8string = ('数値フォント(&F)', 'Numeric &Font');
     STR_MENU_SETUP_INFO_BMPFONT_TYPE: array[0..1] of array[0..BITMAP_NUM_FONT - 1] of utf8string = (
         ('アナログ(&A)', 'デジタル/7セグメント(&D)'),
-        ('&Analog like', '&Digital/7-segment like'));
-    STR_MENU_SETUP_INFO_RESET: array[0..1] of utf8string = ('無音チャンネル非表示(&H)', '&Hide Muted Channels');
+        ('&Analog Style', '&Digital (7-Segment)'));
+    STR_MENU_SETUP_INFO_RESET: array[0..1] of utf8string = ('無音チャンネル非表示(&H)', '&Hide Silent Channels');
     STR_MENU_SETUP_SEEK: array[0..1] of utf8string = ('シーク時間(&K)', 'See&k Time');
     STR_MENU_SETUP_SEEK_FAST: array[0..1] of utf8string = ('高速シーク(&F)', '&Fast Seek');
-    STR_MENU_SETUP_SEEK_ASYNC: array[0..1] of utf8string = ('演奏速度比と同期(&M)', '&Multiply by Speed');
+    STR_MENU_SETUP_SEEK_ASYNC: array[0..1] of utf8string = ('演奏速度比と同期(&Y)', 'S&ync with Speed');
     STR_MENU_SETUP_PRIORITY: array[0..1] of utf8string = ('処理優先度(&U)', 'CP&U Priority');
     STR_MENU_SETUP_OTHERS: array[0..1] of utf8string = ('その他設定(&H)', 'Ot&her Flags');
     STR_MENU_SETUP_TOPMOST: array[0..1] of utf8string = ('常に手前に表示(&W)', 'Al&ways on Top');
-    STR_MENU_SETUP_NOSLEEP: array[0..1] of utf8string = ('演奏中に画面オフを抑制(&D)', 'Not Turn Off &Display');
+    STR_MENU_SETUP_NOSLEEP: array[0..1] of utf8string = ('演奏中に画面オフを抑制(&D)', 'Keep &Display On While Playing');
+    STR_MENU_SETUP_MEDIAKEY: array[0..1] of utf8string = ('メディア キーを使用(&K)', 'Use Media &Keys');
     STR_MENU_LIST_PLAY: array[0..1] of utf8string = ('演奏開始(&P)', '&Play');
     STR_MENU_LIST_PLAY_SELECT: array[0..1] of utf8string = ('選択項目(&S)', '&Selected Item');
     STR_MENU_FILE_OPEN_SUB: array[0..1] of array[0..MENU_FILE_OPEN_SIZE - 1] of utf8string = (
@@ -3710,7 +3866,7 @@ const
         ('&1 Channel  (Monaural)', '&2 Channels  (Stereo)'));
     STR_MENU_SETUP_BIT_SUB: array[0..1] of array[0..MENU_SETUP_BIT_SIZE - 1] of utf8string = (
         ('&8 ビット', Concat('&16 ビット', #9, '[標準]'), '&24 ビット', '&32 ビット  (int)', Concat('&32 ビット  (float)', #9, '[高音質]')),
-        ('&8-Bit', Concat('&16-Bit', #9, '[Normal]'), '&24-Bit', '&32-Bit  (int)', Concat('&32-Bit  (float)', #9, '[HQ]')));
+        ('&8-bit', Concat('&16-bit', #9, '[Normal]'), '&24-bit', '&32-bit  (int)', Concat('&32-bit  (float)', #9, '[HQ]')));
     STR_MENU_SETUP_RATE_SUB: array[0..1] of array[0..MENU_SETUP_RATE_SIZE - 1] of utf8string = (
         ('&8,000 Hz', '&10,000 Hz', '&11,025 Hz', '&12,000 Hz', '&16,000 Hz', '&20,000 Hz', '&22,050 Hz', '&24,000 Hz',
          Concat('&32,000 Hz', #9, '[標準]'), '&40,000 Hz', Concat('&44,100 Hz', #9, '[CD]'), Concat('&48,000 Hz', #9, '[DVD]'),
@@ -3719,18 +3875,18 @@ const
          Concat('&32,000 Hz', #9, '[Normal]'), '&40,000 Hz', Concat('&44,100 Hz', #9, '[CD]'), Concat('&48,000 Hz', #9, '[DVD]'),
          '&64,000 Hz', '&80,000 Hz', '&88,200 Hz', '&96,000 Hz'));
     STR_MENU_SETUP_INTER_SUB: array[0..1] of array[0..MENU_SETUP_INTER_SIZE - 1] of utf8string = (
-        ('無効(&D)', '線形補間(&L)', '三次スプライン補間(&C)', Concat('実機ガウス分布補間(&G)', #9, '[標準]'),
-         Concat('シンク関数補間(&S)', #9, '[高音質]'), 'ガウス関数補間(&A)'),
-        ('&Disable', '&Liner', '&Cubic Spline', Concat('SNES &Gaussian Table', #9, '[Normal]'),
-         Concat('&Sinc Function', #9, '[HQ]'), 'G&aussian Function'));
+        ('無効(&D)', '線形補間(&L)', '三次スプライン補間(&C)', Concat('実機ガウス分布補間(&G)', #9, '[標準]'), 'ガウス関数補間(&A)',
+         'シンク関数補間(&S)', Concat('&B-シンク関数補間', #9, '[高音質]')),
+        ('&Disable', '&Linear', '&Cubic Spline', Concat('SNES &Gaussian Table', #9, '[Normal]'), 'G&aussian Function',
+         '&Sinc Function', Concat('&Band-limited Sinc Function', #9, '[HQ]')));
     STR_MENU_SETUP_PITCH_SUB: array[0..1] of array[0..MENU_SETUP_PITCH_SIZE - 1] of utf8string = (
         ('標準(&N)', '過去の &Sound Blaster 互換', '過去の &ZSNES, Snes9x 互換'),
-        ('&Normal', 'OLD &Sound Blaster Card', 'OLD &ZSNES, Snes9x'));
+        ('&Normal', 'Old &Sound Blaster Compatible', 'Old &ZSNES/Snes9x Compatible'));
     STR_MENU_SETUP_OPTION_SUB: array[0..1] of array[0..MENU_SETUP_OPTION_SIZE - 1] of utf8string = (
         ('実機ローパス フィルタ(&L)', '実機エコー/FIR 処理(&C)', '', '&BASS BOOST', '過去の &ADPCM デコーダ', '逆位相サラウンド強制(&S)',
          '左右反転(&R)', 'エンベロープ速度比を同期(&Y)', '', 'サラウンド無効(&U)', 'メイン無効(&M)', 'エコー無効(&E)',
          '&FIR フィルタ無効', 'ピッチ モジュレーション無効(&P)', 'ピッチ ベンド無効(&I)', 'ピッチ リミット無効(&T)', 'エンベロープ無効(&V)', 'ノイズ発音指定無効(&N)'),
-        ('SNES &Low-Pass Filter', 'SNES E&cho/FIR Method', '', '&BASS BOOST', 'Old &ADPCM Decoder', 'Opposite-Phase &Surround',
+        ('SNES &Low-Pass Filter', 'SNES E&cho/FIR Method', '', '&BASS BOOST', 'Old &ADPCM Decoder', 'Force Opposite-Phase &Surround',
          '&Reverse Stereo', 'S&ynchronize Envelope with Speed', '', 'Disable S&urround', 'Disable &Main', 'Disable &Echo',
          'Disable &FIR Filter', 'Disable &Pitch Modulation', 'Disable P&itch Bend', 'Disable Pi&tch Limit', 'Disable En&velope', 'Disable &Noise Flags'));
     STR_MENU_SETUP_ORDER_SUB: array[0..1] of array[0..MENU_SETUP_ORDER_SIZE - 1] of utf8string = (
@@ -3782,7 +3938,7 @@ const
     TITLE_MAIN_HEADER: array[0..1] of utf8string = (' - ', ' - ');
     TITLE_INFO_HEADER: array[0..1] of utf8string = ('《 ', '[[ ');
     TITLE_INFO_FOOTER: array[0..1] of utf8string = (' 》', ' ]]');
-    TITLE_INFO_SEPARATE_HEADER: array[0..1] of utf8string = ('左右拡散度 ', 'Separate ');
+    TITLE_INFO_SEPARATE_HEADER: array[0..1] of utf8string = ('左右拡散度 ', 'Separation ');
     TITLE_INFO_FEEDBACK_HEADER: array[0..1] of utf8string = ('フィードバック反転度 ', 'Echo Feedback ');
     TITLE_INFO_SPEED_HEADER: array[0..1] of utf8string = ('演奏速度 ', 'Speed ');
     TITLE_INFO_AMP_HEADER: array[0..1] of utf8string = ('音量 ', 'Volume ');
@@ -3806,7 +3962,7 @@ var
         dwEmuSize: longword;                                    // エミュレートサイズ
         dwBufSize: longword;                                    // バッファサイズ
         lpData: array of pointer;                               // バッファのポインタ
-        dwHandle: longword;                                     // デバイスハンドル
+        dwHandle: nativeword;                                   // デバイスハンドル
         Format: TWAVEFORMATEXTENSIBLE;                          // フォーマット
         Header: array of TWAVEHDR;                              // ヘッダ
         Apu: array of TAPUDATA;                                 // APU データ
@@ -3817,18 +3973,18 @@ var
     Status: record                                          // ステータス
         ccClass: CCLASS;                                        // ウィンドウクラスのクラス
         cfMain: CWINDOWMAIN;                                    // メインウィンドウクラス
-        hInstance: longword;                                    // インスタンスハンドル
+        hInstance: nativeword;                                  // インスタンスハンドル
         OsVersionInfo: TRTLOSVERSIONINFOW;                      // システムバージョン情報
         dwLanguage: longword;                                   // 言語
-        hDCWindow: longword;                                    // ウィンドウ全体のデバイスコンテキストのハンドル
-        hDCVolumeBuffer: longword;                              // インジケータのデバイスコンテキストのハンドル
-        hBitmapVolume: longword;                                // インジケータのビットマップのハンドル
-        hDCStringBuffer: longword;                              // 文字画像のデバイスコンテキストのハンドル
-        hBitmapString: longword;                                // 文字画像のビットマップのハンドル
-        hPowerNotify: longword;                                 // 電源設定通知イベントのハンドル
-        hSuspendNotify: longword;                               // サスペンド通知イベントのハンドル
+        hDCWindow: nativeword;                                  // ウィンドウ全体のデバイスコンテキストのハンドル
+        hDCVolumeBuffer: nativeword;                            // インジケータのデバイスコンテキストのハンドル
+        hBitmapVolume: nativeword;                              // インジケータのビットマップのハンドル
+        hDCStringBuffer: nativeword;                            // 文字画像のデバイスコンテキストのハンドル
+        hBitmapString: nativeword;                              // 文字画像のビットマップのハンドル
+        hPowerNotify: nativeword;                               // 電源設定通知イベントのハンドル
+        hSuspendNotify: nativeword;                             // サスペンド通知イベントのハンドル
         lpStaticProc: pointer;                                  // 情報表示のウィンドウプロシージャのポインタ
-        dwThreadHandle: longword;                               // スレッドハンドル
+        dwThreadHandle: nativeword;                             // スレッドハンドル
         dwThreadID: longword;                                   // スレッド ID
         dwThreadStatus: longword;                               // スレッド状態
         dwThreadIdle: longword;                                 // スレッドアイドルカウント
@@ -3843,7 +3999,7 @@ var
         sOpenPath: utf8string;                                  // ファイル読込フォルダバッファ
         sSavePath: utf8string;                                  // ファイル保存フォルダバッファ
         dwCheckSum: longword;                                   // チェックサム
-        dwFocusHandle: longword;                                // フォーカスハンドル
+        dwFocusHandle: nativeword;                              // フォーカスハンドル
         dwDeviceNum: longword;                                  // デバイス数
         sDeviceName: array of utf8string;                       // デバイス名
         dwAPUPlayTime: longword;                                // 再生時間
@@ -3870,6 +4026,7 @@ var
         dwInfo: longint;                                        // 情報フラグ
         dwRedrawInfo: longword;                                 // 再描画フラグ
         dwMenuFlags: longword;                                  // 選択されたメニュー情報
+        dwMediaKey: longword;                                   // 登録済みメディアキー
         dwLastTime: longword;                                   // 最後の演奏時間
         bTimeRepeat: longbool;                                  // 区間リピートフラグ
         dwPlayOrder: longword;                                  // 区間リピートする前の演奏順序
@@ -3897,15 +4054,12 @@ var
         SPCCache: array of TSPCCACHE;                           // シークキャッシュ
         Script700: TSCRIPT700DATA;                              // Script700 データ
         Tempo: TTEMPO;                                          // テンポ
-        hBackBrush: longword;                                   // 背景色ブラシのハンドル
-        hTextBrush: longword;                                   // 文字色ブラシのハンドル
-        hMenuBrush: longword;                                   // メニュー背景色ブラシのハンドル
+        hBackBrush: nativeword;                                 // 背景色ブラシのハンドル
+        hTextBrush: nativeword;                                 // 文字色ブラシのハンドル
+        hMenuBrush: nativeword;                                 // メニュー背景色ブラシのハンドル
 {$IFDEF CONTEXT}
         dwContextSize: longword;                                // SNESAPU コンテキストサイズ
         lpContext: pointer;                                     // SNESAPU コンテキストデータのポインタ
-{$ENDIF}
-{$IFDEF ITASKBARLIST3}
-        ITaskbarList3: TITASKBARLIST3;                          // ITaskbarList3 インターフェイス
 {$ENDIF}
     end;
     Option: record                                          // オプション
@@ -3933,6 +4087,7 @@ var
         dwLanguage: longword;                                   // 言語
         dwListHeight: longword;                                 // プレイリストの高さ
         dwListMax: longint;                                     // プレイリスト登録最大件数
+        bMediaKey: longbool;                                    // メディアキーを使用
         dwMute: longword;                                       // チャンネルマスク
         dwNextTime: longword;                                   // デフォルト切り替え時間
         dwNoise: longword;                                      // チャンネルノイズ
@@ -3968,21 +4123,31 @@ var
         dwWaveBlank: longint;                                   // WAVE の最初の空白時間
         dwWaveFormat: longword;                                 // WAVE フォーマット
     end;
+    Winmm: TWINMM;                                          // WINMM
+{$IFNDEF NOSMTC}
+    Smtc: TSMTC;                                            // SMTC
+{$ENDIF}
     CriticalSectionThread: TCRITICALSECTION;                // スレッドのクリティカルセクション
     CriticalSectionStatic: TCRITICALSECTION;                // 情報表示ウィンドウのクリティカルセクション
     KSDATAFORMAT_SUBTYPE_IEEE_FLOAT: TGUID;                 // KSDATAFORMAT_SUBTYPE_IEEE_FLOAT
     KSDATAFORMAT_SUBTYPE_PCM: TGUID;                        // KSDATAFORMAT_SUBTYPE_PCM
+{$IFNDEF NOOLEDROP}
     IID_IDropSource: TGUID;                                 // IID_IDropSource
     IID_IDataObject: TGUID;                                 // IID_IDataObject
+{$ENDIF}
     IID_IUnknown: TGUID;                                    // IID_IUnknown
     GUID_CONSOLE_DISPLAY_STATE: TGUID;                      // GUID_CONSOLE_DISPLAY_STATE
-{$IFDEF ITASKBARLIST3}
-    CLSID_TaskbarList: TGUID;                               // CLSID_TaskbarList
-    IID_ITaskbarList3: TGUID;                               // IID_ITaskbarList3
-{$ENDIF}
 {$IFDEF COMNOEXCEPTION}
     CLSID_GlobalOptions: TGUID;                             // CLSID_GlobalOptions
     IID_IGlobalOptions: TGUID;                              // IID_IGlobalOptions
+{$ENDIF}
+{$IFNDEF NOSMTC}
+    IID_IAgileObject: TGUID;                                // IID_IAgileObject
+    IID_ISMTC: TGUID;                                       // IID_ISystemMediaTransportControls
+    IID_ISMTCInterop: TGUID;                                // IID_ISystemMediaTransportControlsInterop
+    IID_SMTCButtonPressedHandler: TGUID;                    // IID_TypedEventHandler<SystemMediaTransportControls, ButtonPressedEventArgs>
+    SMTCButtonPressedHandlerVtbl: TSMTCBUTTONPRESSEDHANDLERVTBL; // SMTC ボタン通知インターフェイスの関数テーブル
+    SMTCButtonPressedHandler: TSMTCBUTTONPRESSEDHANDLER;    // SMTC ボタン通知インターフェイス
 {$ENDIF}
     StrToPtrBuffer: record                                  // StrToPtr メモリ
         wsBuffer: array[0..31] of widestring;                   // 文字列ポインタ
@@ -3994,185 +4159,199 @@ var
 // Win32 API の宣言
 // *************************************************************************************************************************************************************
 
-function  API_AppendMenu(hMenu: longword; uFlags: longword; uIDNewItem: longword; lpNewItem: pointer): longbool; stdcall; external 'user32.dll' name 'AppendMenuW';
+function  API_AppendMenu(hMenu: nativeword; uFlags: longword; uIDNewItem: nativeword; lpNewItem: pointer): longbool; stdcall; external 'user32.dll' name 'AppendMenuW';
 function  API_AttachConsole(dwProcessId: longword): longbool; stdcall; external 'kernel32.dll' name 'AttachConsole';
-function  API_BitBlt(hdcDest: longword; nXDest: longint; nYDest: longint; nWidthDest: longint; nHeightDest: longint; hdcSrc: longword; nXSrc: longint; nYSrc: longint; dwRop: longword): longbool; stdcall; external 'gdi32.dll' name 'BitBlt';
-function  API_CallWindowProc(lpPrevWndFunc: pointer; hWnd: longword; msg: longword; wParam: longword; lParam: longword): longword; stdcall; external 'user32.dll' name 'CallWindowProcW';
-function  API_CheckMenuItem(hMenu: longword; uID: longword; uCheck: longword): longword; stdcall; external 'user32.dll' name 'CheckMenuItem';
-function  API_CloseHandle(hObject: longword): longbool; stdcall; external 'kernel32.dll' name 'CloseHandle';
-function  API_CreateBitmap(nWidth: longint; nHeight: longint; nPlanes: longint; nBitCount: longint; lpBits: pointer): longword; stdcall; external 'gdi32.dll' name 'CreateBitmap';
-function  API_CreateCompatibleBitmap(hDC: longword; nWidth: longint; nHeight: longint): longword; stdcall; external 'gdi32.dll' name 'CreateCompatibleBitmap';
-function  API_CreateCompatibleDC(hDC: longword): longword; stdcall; external 'gdi32.dll' name 'CreateCompatibleDC';
-function  API_CreateFile(lpFileName: pointer; dwDesiredAccess: longword; dwShareMode: longword; lpSecurityAttributes: pointer; dwCreationDisposition: longword; dwFlagsAndAttributes: longword; hTemplateFile: longword): longword; stdcall; external 'kernel32.dll' name 'CreateFileW';
-function  API_CreateFont(nHeight: longint; nWidth: longint; nEscapement: longint; nOrientation: longint; fnWeight: longint; fdwItalic: longword; fdwUnderline: longword; fdwStrikeOut: longword; fdwCharSet: longword; fdwOutputPrecision: longword; fdwClipPrecision: longword; fdwQuality: longword; fdwPitchAndFamily: longword; lpszFace: pointer): longword; stdcall; external 'gdi32.dll' name 'CreateFontW';
-function  API_CreateMenu(): longword; stdcall; external 'user32.dll' name 'CreateMenu';
-function  API_CreatePopupMenu(): longword; stdcall; external 'user32.dll' name 'CreatePopupMenu';
-function  API_CreateSolidBrush(color: longword): longword; stdcall; external 'gdi32.dll' name 'CreateSolidBrush';
-function  API_CreateThread(lpThreadAttributes: pointer; dwStackSize: longword; lpStartAddress: pointer; lpParameter: pointer; dwCreationFlags: longword; lpThreadId: pointer): longword; stdcall; external 'kernel32.dll' name 'CreateThread';
-function  API_CreateWindowEx(dwExStyle: longword; lpClassName: pointer; lpWindowName: pointer; dwStyle: longword; x: longint; y: longint; nWidth: longint; nHeight: longint; hWndParent: longword; hMenu: longword; hThisInstance: longword; lpParam: pointer): longword; stdcall; external 'user32.dll' name 'CreateWindowExW';
-function  API_DefWindowProc(hWnd: longword; msg: longword; wParam: longword; lParam: longword): longword; stdcall; external 'user32.dll' name 'DefWindowProcW';
+function  API_BitBlt(hdcDest: nativeword; nXDest: longint; nYDest: longint; nWidthDest: longint; nHeightDest: longint; hdcSrc: nativeword; nXSrc: longint; nYSrc: longint; dwRop: longword): longbool; stdcall; external 'gdi32.dll' name 'BitBlt';
+function  API_CallWindowProc(lpPrevWndFunc: pointer; hWnd: nativeword; msg: longword; wParam: nativeword; lParam: nativeword): nativeword; stdcall; external 'user32.dll' name 'CallWindowProcW';
+function  API_CheckMenuItem(hMenu: nativeword; uID: longword; uCheck: longword): longword; stdcall; external 'user32.dll' name 'CheckMenuItem';
+function  API_CloseHandle(hObject: nativeword): longbool; stdcall; external 'kernel32.dll' name 'CloseHandle';
+{$IFDEF COMNOEXCEPTION}
+function  API_CoCreateInstance(rclsid: pointer; pUnkOuter: pointer; dwClsContext: longword; riid: pointer; ppv: pointer): longword; stdcall; external 'ole32.dll' name 'CoCreateInstance';
+{$ENDIF}
+function  API_CreateBitmap(nWidth: longint; nHeight: longint; nPlanes: longint; nBitCount: longint; lpBits: pointer): nativeword; stdcall; external 'gdi32.dll' name 'CreateBitmap';
+function  API_CreateCompatibleBitmap(hDC: nativeword; nWidth: longint; nHeight: longint): nativeword; stdcall; external 'gdi32.dll' name 'CreateCompatibleBitmap';
+function  API_CreateCompatibleDC(hDC: nativeword): nativeword; stdcall; external 'gdi32.dll' name 'CreateCompatibleDC';
+function  API_CreateFile(lpFileName: pointer; dwDesiredAccess: longword; dwShareMode: longword; lpSecurityAttributes: pointer; dwCreationDisposition: longword; dwFlagsAndAttributes: longword; hTemplateFile: nativeword): nativeword; stdcall; external 'kernel32.dll' name 'CreateFileW';
+function  API_CreateFont(nHeight: longint; nWidth: longint; nEscapement: longint; nOrientation: longint; fnWeight: longint; fdwItalic: longword; fdwUnderline: longword; fdwStrikeOut: longword; fdwCharSet: longword; fdwOutputPrecision: longword; fdwClipPrecision: longword; fdwQuality: longword; fdwPitchAndFamily: longword; lpszFace: pointer): nativeword; stdcall; external 'gdi32.dll' name 'CreateFontW';
+function  API_CreateMenu(): nativeword; stdcall; external 'user32.dll' name 'CreateMenu';
+function  API_CreatePopupMenu(): nativeword; stdcall; external 'user32.dll' name 'CreatePopupMenu';
+function  API_CreateSolidBrush(color: longword): nativeword; stdcall; external 'gdi32.dll' name 'CreateSolidBrush';
+function  API_CreateThread(lpThreadAttributes: pointer; dwStackSize: nativeword; lpStartAddress: pointer; lpParameter: pointer; dwCreationFlags: longword; lpThreadId: pointer): nativeword; stdcall; external 'kernel32.dll' name 'CreateThread';
+function  API_CreateWindowEx(dwExStyle: longword; lpClassName: pointer; lpWindowName: pointer; dwStyle: longword; x: longint; y: longint; nWidth: longint; nHeight: longint; hWndParent: nativeword; hMenu: nativeword; hThisInstance: nativeword; lpParam: pointer): nativeword; stdcall; external 'user32.dll' name 'CreateWindowExW';
+function  API_DefWindowProc(hWnd: nativeword; msg: longword; wParam: nativeword; lParam: nativeword): nativeword; stdcall; external 'user32.dll' name 'DefWindowProcW';
 procedure API_DeleteCriticalSection(lpCriticalSection: pointer); stdcall; external 'kernel32.dll' name 'DeleteCriticalSection';
-function  API_DeleteDC(hDC: longword): longbool; stdcall; external 'gdi32.dll' name 'DeleteDC';
-function  API_DeleteMenu(hMenu: longword; uPosition: longword; uFlags: longword): longbool; stdcall; external 'user32.dll' name 'DeleteMenu';
-function  API_DeleteObject(hObject: longword): longbool; stdcall; external 'gdi32.dll' name 'DeleteObject';
-function  API_DestroyMenu(hMenu: longword): longbool; stdcall; external 'user32.dll' name 'DestroyMenu';
-function  API_DestroyWindow(hWnd: longword): longbool; stdcall; external 'user32.dll' name 'DestroyWindow';
-function  API_DispatchMessage(lpMsg: pointer): longword; stdcall; external 'user32.dll' name 'DispatchMessageW';
+function  API_DeleteDC(hDC: nativeword): longbool; stdcall; external 'gdi32.dll' name 'DeleteDC';
+function  API_DeleteMenu(hMenu: nativeword; uPosition: longword; uFlags: longword): longbool; stdcall; external 'user32.dll' name 'DeleteMenu';
+function  API_DeleteObject(hObject: nativeword): longbool; stdcall; external 'gdi32.dll' name 'DeleteObject';
+function  API_DestroyMenu(hMenu: nativeword): longbool; stdcall; external 'user32.dll' name 'DestroyMenu';
+function  API_DestroyWindow(hWnd: nativeword): longbool; stdcall; external 'user32.dll' name 'DestroyWindow';
+function  API_DispatchMessage(lpMsg: pointer): nativeword; stdcall; external 'user32.dll' name 'DispatchMessageW';
 function  API_DoDragDrop(pDataObject: pointer; pDropSource: pointer; dwOKEffects: longword; pdwEffect: pointer): longword; stdcall; external 'ole32.dll' name 'DoDragDrop';
-procedure API_DragFinish(hDrop: longword); stdcall; external 'shell32.dll' name 'DragFinish';
-function  API_DragQueryFile(hDrop: longword; iFile: longword; lpszFile: pointer; cch: longword): longword; stdcall; external 'shell32.dll' name 'DragQueryFileW';
-function  API_DragQueryPoint(hDrop: longword; ppt: pointer): longword; stdcall; external 'shell32.dll' name 'DragQueryPoint';
-function  API_DrawMenuBar(hWnd: longword): longbool; stdcall; external 'user32.dll' name 'DrawMenuBar';
-function  API_DrawText(hDC: longword; lpchText: pointer; cchText: longint; lprc: pointer; format: longword): longint; stdcall; external 'user32.dll' name 'DrawTextW';
-function  API_EnableMenuItem(hMenu: longword; uID: longword; uEnable: longword): longbool; stdcall; external 'user32.dll' name 'EnableMenuItem';
-function  API_EnableWindow(hWnd: longword; bEnable: longbool): longbool; stdcall; external 'user32.dll' name 'EnableWindow';
+procedure API_DragFinish(hDrop: nativeword); stdcall; external 'shell32.dll' name 'DragFinish';
+function  API_DragQueryFile(hDrop: nativeword; iFile: longword; lpszFile: pointer; cch: longword): longword; stdcall; external 'shell32.dll' name 'DragQueryFileW';
+function  API_DragQueryPoint(hDrop: nativeword; ppt: pointer): longword; stdcall; external 'shell32.dll' name 'DragQueryPoint';
+function  API_DrawMenuBar(hWnd: nativeword): longbool; stdcall; external 'user32.dll' name 'DrawMenuBar';
+function  API_DrawText(hDC: nativeword; lpchText: pointer; cchText: longint; lprc: pointer; format: longword): longint; stdcall; external 'user32.dll' name 'DrawTextW';
+function  API_EnableMenuItem(hMenu: nativeword; uID: longword; uEnable: longword): longbool; stdcall; external 'user32.dll' name 'EnableMenuItem';
+function  API_EnableWindow(hWnd: nativeword; bEnable: longbool): longbool; stdcall; external 'user32.dll' name 'EnableWindow';
 procedure API_EnterCriticalSection(lpCriticalSection: pointer); stdcall; external 'kernel32.dll' name 'EnterCriticalSection';
-procedure API_FillMemory(Destination: pointer; Length: longword; Fill: byte); stdcall; external 'kernel32.dll' name 'RtlFillMemory';
-function  API_FillRect(hDC: longword; lprc: pointer; hbr: longword): longint; stdcall; external 'user32.dll' name 'FillRect';
-function  API_FindClose(hFindFile: longword): longbool; stdcall; external 'kernel32.dll' name 'FindClose';
-function  API_FindFirstFile(lpFileName: pointer; lpFindFileData: pointer): longword; stdcall; external 'kernel32.dll' name 'FindFirstFileW';
-function  API_FindNextFile(hFindFile: longword; lpFindFileData: pointer): longbool; stdcall; external 'kernel32.dll' name 'FindNextFileW';
-function  API_FindWindowEx(hwndParent: longword; hwndChildAfter: longword; lpClassName: pointer; lpWindowName: pointer): longword; stdcall; external 'user32.dll' name 'FindWindowExW';
-function  API_FreeLibrary(hModule: longword): longbool; stdcall; external 'kernel32.dll' name 'FreeLibrary';
-function  API_GetClientRect(hWnd: longword; lpRect: pointer): longbool; stdcall; external 'user32.dll' name 'GetClientRect';
+procedure API_FillMemory(Destination: pointer; Length: nativeword; Fill: byte); stdcall; external 'kernel32.dll' name 'RtlFillMemory';
+function  API_FillRect(hDC: nativeword; lprc: pointer; hbr: nativeword): longint; stdcall; external 'user32.dll' name 'FillRect';
+function  API_FindClose(hFindFile: nativeword): longbool; stdcall; external 'kernel32.dll' name 'FindClose';
+function  API_FindFirstFile(lpFileName: pointer; lpFindFileData: pointer): nativeword; stdcall; external 'kernel32.dll' name 'FindFirstFileW';
+function  API_FindNextFile(hFindFile: nativeword; lpFindFileData: pointer): longbool; stdcall; external 'kernel32.dll' name 'FindNextFileW';
+function  API_FindWindowEx(hwndParent: nativeword; hwndChildAfter: nativeword; lpClassName: pointer; lpWindowName: pointer): nativeword; stdcall; external 'user32.dll' name 'FindWindowExW';
+function  API_FreeLibrary(hModule: nativeword): longbool; stdcall; external 'kernel32.dll' name 'FreeLibrary';
+function  API_GetClientRect(hWnd: nativeword; lpRect: pointer): longbool; stdcall; external 'user32.dll' name 'GetClientRect';
 function  API_GetCommandLine(): pointer; stdcall; external 'kernel32.dll' name 'GetCommandLineW';
-function  API_GetCurrentProcess(): longword; stdcall; external 'kernel32.dll' name 'GetCurrentProcess';
-function  API_GetDC(hWnd: longword): longword; stdcall; external 'user32.dll' name 'GetDC';
+function  API_GetCurrentProcess(): nativeword; stdcall; external 'kernel32.dll' name 'GetCurrentProcess';
+function  API_GetDC(hWnd: nativeword): nativeword; stdcall; external 'user32.dll' name 'GetDC';
 function  API_GetFileAttributes(lpFileName: pointer): longword; stdcall; external 'kernel32.dll' name 'GetFileAttributesW';
-function  API_GetFileSize(hFile: longword; pFileSizeHigh: pointer): longword; stdcall; external 'kernel32.dll' name 'GetFileSize';
+function  API_GetFileSize(hFile: nativeword; pFileSizeHigh: pointer): longword; stdcall; external 'kernel32.dll' name 'GetFileSize';
 function  API_GetFileTitle(lpszFile: pointer; lpszTitle: pointer; cbBuf: word): shortint; stdcall; external 'comdlg32.dll' name 'GetFileTitleW';
-function  API_GetFileType(hFile: longword): longword; stdcall; external 'kernel32.dll' name 'GetFileType';
-function  API_GetFocus(): longword; stdcall; external 'user32.dll' name 'GetFocus';
-function  API_GetForegroundWindow(): longword; stdcall; external 'user32.dll' name 'GetForegroundWindow';
+function  API_GetFileType(hFile: nativeword): longword; stdcall; external 'kernel32.dll' name 'GetFileType';
+function  API_GetFocus(): nativeword; stdcall; external 'user32.dll' name 'GetFocus';
+function  API_GetForegroundWindow(): nativeword; stdcall; external 'user32.dll' name 'GetForegroundWindow';
 function  API_GetFullPathName(lpFileName: pointer; nBufferLength: longword; lpBuffer: pointer; lpFilePart: pointer): longword; stdcall; external 'kernel32.dll' name 'GetFullPathNameW';
 function  API_GetKeyboardState(lpKeyState: pointer): longbool; stdcall; external 'user32.dll' name 'GetKeyboardState';
 function  API_GetLastError(): longword; stdcall; external 'kernel32.dll' name 'GetLastError';
-function  API_GetMenuBarInfo(hWnd: longword; idObject: longword; idItem: longword; pmbi: pointer): longbool; stdcall; external 'user32.dll' name 'GetMenuBarInfo';
-function  API_GetMenuItemInfo(hMenu: longword; item: longword; fByPosition: longbool; lpmii: pointer): longbool; stdcall; external 'user32.dll' name 'GetMenuItemInfoW';
-function  API_GetMenuState(hMenu: longword; uID: longword; uFlags: longword): longword; stdcall; external 'user32.dll' name 'GetMenuState';
-function  API_GetMessage(lpMsg: pointer; hWnd: longword; wMessageFilterMin: longword; wMessageFilterMax: longword): longbool; stdcall; external 'user32.dll' name 'GetMessageW';
-function  API_GetModuleFileName(hModule: longword; lpFileName: pointer; nSize: longword): longword; stdcall; external 'kernel32.dll' name 'GetModuleFileNameW';
-function  API_GetMonitorInfo(hMonitor: longword; lpmi: pointer): longbool; stdcall; external 'user32.dll' name 'GetMonitorInfoA';
-function  API_GetNextDlgTabItem(hDlg: longword; hCtl: longword; bPrevious: longbool): longword; stdcall; external 'user32.dll' name 'GetNextDlgTabItem';
+function  API_GetMenuBarInfo(hWnd: nativeword; idObject: longword; idItem: longword; pmbi: pointer): longbool; stdcall; external 'user32.dll' name 'GetMenuBarInfo';
+function  API_GetMenuItemInfo(hMenu: nativeword; item: longword; fByPosition: longbool; lpmii: pointer): longbool; stdcall; external 'user32.dll' name 'GetMenuItemInfoW';
+function  API_GetMenuState(hMenu: nativeword; uID: longword; uFlags: longword): longword; stdcall; external 'user32.dll' name 'GetMenuState';
+function  API_GetMessage(lpMsg: pointer; hWnd: nativeword; wMessageFilterMin: longword; wMessageFilterMax: longword): longbool; stdcall; external 'user32.dll' name 'GetMessageW';
+function  API_GetModuleFileName(hModule: nativeword; lpFileName: pointer; nSize: longword): longword; stdcall; external 'kernel32.dll' name 'GetModuleFileNameW';
+function  API_GetMonitorInfo(hMonitor: nativeword; lpmi: pointer): longbool; stdcall; external 'user32.dll' name 'GetMonitorInfoA';
+function  API_GetNextDlgTabItem(hDlg: nativeword; hCtl: nativeword; bPrevious: longbool): nativeword; stdcall; external 'user32.dll' name 'GetNextDlgTabItem';
 function  API_GetOpenFileName(lpofn: pointer): longbool; stdcall; external 'comdlg32.dll' name 'GetOpenFileNameW';
-function  API_GetPixel(hDC: longword; x: longint; y: longint): longword; stdcall; external 'gdi32.dll' name 'GetPixel';
-function  API_GetPriorityClass(hProcess: longword): longword; stdcall; external 'kernel32.dll' name 'GetPriorityClass';
-function  API_GetProcAddress(hModule: longword; lpProcName: pointer): pointer; stdcall; external 'kernel32.dll' name 'GetProcAddress';
+function  API_GetPixel(hDC: nativeword; x: longint; y: longint): longword; stdcall; external 'gdi32.dll' name 'GetPixel';
+function  API_GetPriorityClass(hProcess: nativeword): longword; stdcall; external 'kernel32.dll' name 'GetPriorityClass';
+function  API_GetProcAddress(hModule: nativeword; lpProcName: pointer): pointer; stdcall; external 'kernel32.dll' name 'GetProcAddress';
 function  API_GetSaveFileName(lpofn: pointer): longbool; stdcall; external 'comdlg32.dll' name 'GetSaveFileNameW';
-function  API_GetStdHandle(nStdHandle: longword): longword; stdcall; external 'kernel32.dll' name 'GetStdHandle';
+function  API_GetStdHandle(nStdHandle: longword): nativeword; stdcall; external 'kernel32.dll' name 'GetStdHandle';
 function  API_GetUserDefaultLCID(): longword; stdcall; external 'kernel32.dll' name 'GetUserDefaultLCID';
 function  API_GetSysColor(nIndex: longint): longword; stdcall; external 'user32.dll' name 'GetSysColor';
-function  API_GetSysColorBrush(nIndex: longint): longword; stdcall; external 'user32.dll' name 'GetSysColorBrush';
-function  API_GetSystemMenu(hWnd: longword; bRevert: longbool): longword; stdcall; external 'user32.dll' name 'GetSystemMenu';
+function  API_GetSysColorBrush(nIndex: longint): nativeword; stdcall; external 'user32.dll' name 'GetSysColorBrush';
+function  API_GetSystemMenu(hWnd: nativeword; bRevert: longbool): nativeword; stdcall; external 'user32.dll' name 'GetSystemMenu';
 function  API_GetSystemMetrics(nIndex: longint): longint; stdcall; external 'user32.dll' name 'GetSystemMetrics';
-function  API_GetWindowDC(hWnd: longword): longword; stdcall; external 'user32.dll' name 'GetWindowDC';
-function  API_GetWindowLong(hWnd: longword; nIndex: longint): longword; stdcall; external 'user32.dll' name 'GetWindowLongW';
-function  API_GetWindowPlacement(hWnd: longword; lpwndpl: pointer): longbool; stdcall; external 'user32.dll' name 'GetWindowPlacement';
-function  API_GetWindowRect(hWnd: longword; lpRect: pointer): longbool; stdcall; external 'user32.dll' name 'GetWindowRect';
-function  API_GetWindowText(hWnd: longword; lpString: pointer; nMaxCount: longint): longint; stdcall; external 'user32.dll' name 'GetWindowTextW';
+function  API_GetTickCount(): longword; stdcall; external 'kernel32.dll' name 'GetTickCount';
+function  API_GetWindowDC(hWnd: nativeword): nativeword; stdcall; external 'user32.dll' name 'GetWindowDC';
+function  API_GetWindowLong(hWnd: nativeword; nIndex: longint): longword; stdcall; external 'user32.dll' name 'GetWindowLongW';
+function  API_GetWindowPlacement(hWnd: nativeword; lpwndpl: pointer): longbool; stdcall; external 'user32.dll' name 'GetWindowPlacement';
+function  API_GetWindowRect(hWnd: nativeword; lpRect: pointer): longbool; stdcall; external 'user32.dll' name 'GetWindowRect';
+function  API_GetWindowText(hWnd: nativeword; lpString: pointer; nMaxCount: longint): longint; stdcall; external 'user32.dll' name 'GetWindowTextW';
 function  API_GdiFlush(): longbool; stdcall; external 'gdi32.dll' name 'GdiFlush';
-function  API_GlobalAlloc(uFlags: longword; dwBytes: longword): longword; stdcall; external 'kernel32.dll' name 'GlobalAlloc';
-function  API_GlobalFree(hMem: longword): longword; stdcall; external 'kernel32.dll' name 'GlobalFree';
+function  API_GlobalAlloc(uFlags: longword; dwBytes: nativeword): nativeword; stdcall; external 'kernel32.dll' name 'GlobalAlloc';
+function  API_GlobalFree(hMem: nativeword): nativeword; stdcall; external 'kernel32.dll' name 'GlobalFree';
 procedure API_InitializeCriticalSection(lpCriticalSection: pointer); stdcall; external 'kernel32.dll' name 'InitializeCriticalSection';
-function  API_InsertMenu(hMenu: longword; uPosition: longword; uFlags: longword; uIDNewItem: longword; lpNewItem: pointer): longbool; stdcall; external 'user32.dll' name 'InsertMenuW';
+function  API_InsertMenu(hMenu: nativeword; uPosition: longword; uFlags: longword; uIDNewItem: nativeword; lpNewItem: pointer): longbool; stdcall; external 'user32.dll' name 'InsertMenuW';
+{$IFNDEF FREEPASCAL}
 function  API_InterlockedDecrement(lpAddend: pointer): longword; stdcall; external 'kernel32.dll' name 'InterlockedDecrement';
 function  API_InterlockedIncrement(lpAddend: pointer): longword; stdcall; external 'kernel32.dll' name 'InterlockedIncrement';
-function  API_InvalidateRect(hWnd: longword; lpRect: pointer; bErase: longbool): longbool; stdcall; external 'user32.dll' name 'InvalidateRect';
-function  API_IsWindowEnabled(hWnd: longword): longbool; stdcall; external 'user32.dll' name 'IsWindowEnabled';
-function  API_KillTimer(hWnd: longword; uIDEvent: longword): longbool; stdcall; external 'user32.dll' name 'KillTimer';
+{$ENDIF}
+function  API_InvalidateRect(hWnd: nativeword; lpRect: pointer; bErase: longbool): longbool; stdcall; external 'user32.dll' name 'InvalidateRect';
+function  API_IsWindowEnabled(hWnd: nativeword): longbool; stdcall; external 'user32.dll' name 'IsWindowEnabled';
+function  API_KillTimer(hWnd: nativeword; uIDEvent: nativeword): longbool; stdcall; external 'user32.dll' name 'KillTimer';
 procedure API_LeaveCriticalSection(lpCriticalSection: pointer); stdcall; external 'kernel32.dll' name 'LeaveCriticalSection';
-function  API_LoadBitmap(hThisInstance: longword; lpBitmapName: pointer): longword; stdcall; external 'user32.dll' name 'LoadBitmapA';
-function  API_LoadCursor(hThisInstance: longword; lpCursorName: pointer): longword; stdcall; external 'user32.dll' name 'LoadCursorA';
-function  API_LoadIcon(hThisInstance: longword; lpIconName: pointer): longword; stdcall; external 'user32.dll' name 'LoadIconA';
-function  API_LoadLibraryEx(lpLibFileName: pointer; hFile: longword; dwFlags: longword): longword; stdcall; external 'kernel32.dll' name 'LoadLibraryExW';
+function  API_LoadBitmap(hThisInstance: nativeword; lpBitmapName: pointer): nativeword; stdcall; external 'user32.dll' name 'LoadBitmapA';
+function  API_LoadCursor(hThisInstance: nativeword; lpCursorName: pointer): nativeword; stdcall; external 'user32.dll' name 'LoadCursorA';
+function  API_LoadIcon(hThisInstance: nativeword; lpIconName: pointer): nativeword; stdcall; external 'user32.dll' name 'LoadIconA';
+function  API_LoadLibraryEx(lpLibFileName: pointer; hFile: nativeword; dwFlags: longword): nativeword; stdcall; external 'kernel32.dll' name 'LoadLibraryExW';
 function  API_lstrcmpi(lpString1: pointer; lpString2: pointer): longint; stdcall; external 'kernel32.dll' name 'lstrcmpiW';
 function  API_MapFileAndCheckSum(Filename: pointer; HeaderSum: pointer; CheckSum: pointer): longword; stdcall; external 'imagehlp.dll' name 'MapFileAndCheckSumW';
-function  API_MessageBox(hWnd: longword; lpText: pointer; lpCaption: pointer; uType: longword): longint; stdcall; external 'user32.dll' name 'MessageBoxW';
-function  API_MonitorFromRect(lprc: pointer; dwFlags: longword): longword; stdcall; external 'user32.dll' name 'MonitorFromRect';
-procedure API_MoveMemory(Destination: pointer; Source: pointer; Length: longword); stdcall; external 'kernel32.dll' name 'RtlMoveMemory';
-function  API_MoveWindow(hWnd: longword; x: longint; y: longint; nWidth: longint; nHeight: longint; bRepaint: longbool): longbool; stdcall; external 'user32.dll' name 'MoveWindow';
+function  API_MessageBox(hWnd: nativeword; lpText: pointer; lpCaption: pointer; uType: longword): longint; stdcall; external 'user32.dll' name 'MessageBoxW';
+function  API_MonitorFromRect(lprc: pointer; dwFlags: longword): nativeword; stdcall; external 'user32.dll' name 'MonitorFromRect';
+procedure API_MoveMemory(Destination: pointer; Source: pointer; Length: nativeword); stdcall; external 'kernel32.dll' name 'RtlMoveMemory';
+function  API_MoveWindow(hWnd: nativeword; x: longint; y: longint; nWidth: longint; nHeight: longint; bRepaint: longbool): longbool; stdcall; external 'user32.dll' name 'MoveWindow';
 function  API_MultiByteToWideChar(dwCodePage: longword; dwFlags: longword; lpMultiByteStr: pointer; cchMultiByte: longint; lpWideCharStr: pointer; cchWideChar: longint): longint; stdcall; external 'kernel32.dll' name 'MultiByteToWideChar';
-function  API_OleDuplicateData(hSrc: longword; cfFormat: word; uiFlags: longword): longword; stdcall; external 'ole32.dll' name 'OleDuplicateData';
+function  API_OleDuplicateData(hSrc: nativeword; cfFormat: word; uiFlags: longword): nativeword; stdcall; external 'ole32.dll' name 'OleDuplicateData';
 function  API_OleInitialize(pvReserved: pointer): longword; stdcall; external 'ole32.dll' name 'OleInitialize';
 procedure API_OleUninitialize(); stdcall; external 'ole32.dll' name 'OleUninitialize';
-function  API_PeekMessage(lpMsg: pointer; hWnd: longword; wMessageFilterMin: longword; wMessageFilterMax: longword; wRemoveMsg: longword): longbool; stdcall; external 'user32.dll' name 'PeekMessageW';
-function  API_PostMessage(hWnd: longword; msg: longword; wParam: longword; lParam: longword): longbool; stdcall; external 'user32.dll' name 'PostMessageW';
-function  API_PostThreadMessage(idThread: longword; msg: longword; wParam: longword; lParam: longword): longbool; stdcall; external 'user32.dll' name 'PostThreadMessageW';
-function  API_ReadFile(hFile: longword; lpBuffer: pointer; nNumberOfBytesToRead: longword; lpNumberOfBytesRead: pointer; lpOverlapped: pointer): longbool; stdcall; external 'kernel32.dll' name 'ReadFile';
-function  API_RedrawWindow(hWnd: longword; lprcUpdate: pointer; hrgnUpdate: longword; flags: longword): longint; stdcall; external 'user32.dll' name 'RedrawWindow';
+function  API_PeekMessage(lpMsg: pointer; hWnd: nativeword; wMessageFilterMin: longword; wMessageFilterMax: longword; wRemoveMsg: longword): longbool; stdcall; external 'user32.dll' name 'PeekMessageW';
+function  API_PostMessage(hWnd: nativeword; msg: longword; wParam: nativeword; lParam: nativeword): longbool; stdcall; external 'user32.dll' name 'PostMessageW';
+function  API_PostThreadMessage(idThread: longword; msg: longword; wParam: nativeword; lParam: nativeword): longbool; stdcall; external 'user32.dll' name 'PostThreadMessageW';
+function  API_ReadFile(hFile: nativeword; lpBuffer: pointer; nNumberOfBytesToRead: longword; lpNumberOfBytesRead: pointer; lpOverlapped: pointer): longbool; stdcall; external 'kernel32.dll' name 'ReadFile';
+function  API_RedrawWindow(hWnd: nativeword; lprcUpdate: pointer; hrgnUpdate: nativeword; flags: longword): longint; stdcall; external 'user32.dll' name 'RedrawWindow';
 function  API_RegisterClassEx(lpwcx: pointer): smallint; stdcall; external 'user32.dll' name 'RegisterClassExW';
-function  API_ReleaseDC(hWnd: longword; hDC: longword): longint; stdcall; external 'user32.dll' name 'ReleaseDC';
+function  API_RegisterHotKey(hWnd: nativeword; id: longint; fsModifiers: longword; vk: longword): longbool; stdcall; external 'user32.dll' name 'RegisterHotKey';
+function  API_ReleaseDC(hWnd: nativeword; hDC: nativeword): longint; stdcall; external 'user32.dll' name 'ReleaseDC';
 procedure API_ReleaseStgMedium(lpStgMedium: pointer); stdcall; external 'ole32.dll' name 'ReleaseStgMedium';
 function  API_RtlGetVersion(lpVersionInfo: pointer): longbool; stdcall; external 'ntdll.dll' name 'RtlGetVersion';
-function  API_SelectObject(hDC: longword; hGdiObj: longword): longword; stdcall; external 'gdi32.dll' name 'SelectObject';
-function  API_SendMessage(hWnd: longword; msg: longword; wParam: longword; lParam: longword): longword; stdcall; external 'user32.dll' name 'SendMessageW';
-function  API_SetBkColor(hDC: longword; crColor: longword): longword; stdcall; external 'gdi32.dll' name 'SetBkColor';
-function  API_SetClassLong(hWnd: longword; nIndex: longint; dwNewLong: longword): longword; stdcall; external 'user32.dll' name 'SetClassLongA';
+function  API_SelectObject(hDC: nativeword; hGdiObj: nativeword): nativeword; stdcall; external 'gdi32.dll' name 'SelectObject';
+function  API_SendMessage(hWnd: nativeword; msg: longword; wParam: nativeword; lParam: nativeword): nativeword; stdcall; external 'user32.dll' name 'SendMessageW';
+function  API_SetBkColor(hDC: nativeword; crColor: longword): longword; stdcall; external 'gdi32.dll' name 'SetBkColor';
+{$IFDEF CPU64}
+function  API_SetClassLong(hWnd: nativeword; nIndex: longint; dwNewLong: nativeword): nativeword; stdcall; external 'user32.dll' name 'SetClassLongPtrW';
+{$ELSE}
+function  API_SetClassLong(hWnd: nativeword; nIndex: longint; dwNewLong: nativeword): nativeword; stdcall; external 'user32.dll' name 'SetClassLongW';
+{$ENDIF}
 function  API_SetDllDirectory(lpPathName: pointer): longbool; stdcall; external 'kernel32.dll' name 'SetDllDirectoryA';
-function  API_SetEndOfFile(hFile: longword): longbool; stdcall; external 'kernel32.dll' name 'SetEndOfFile';
-function  API_SetFilePointer(hFile: longword; lDistanceToMove: longword; lpDistanceToMoveHigh: pointer; dwMoveMethod: longword): longword; stdcall; external 'kernel32.dll' name 'SetFilePointer';
-function  API_SetFocus(hWnd: longword): longword; stdcall; external 'user32.dll' name 'SetFocus';
-function  API_SetForegroundWindow(hWnd: longword): longbool; stdcall; external 'user32.dll' name 'SetForegroundWindow';
-function  API_SetLayeredWindowAttributes(hWnd: longword; crKey: longword; bAlpha: byte; dwFlags: longword): longbool; stdcall; external 'user32.dll' name 'SetLayeredWindowAttributes';
-function  API_SetMenu(hWnd: longword; hMenu: longword): longbool; stdcall; external 'user32.dll' name 'SetMenu';
-function  API_SetPixel(hDC: longword; x: longint; y: longint; crColor: longword): longword; stdcall; external 'gdi32.dll' name 'SetPixel';
-function  API_SetPriorityClass(hProcess: longword; dwPriorityClass: longword): longbool; stdcall; external 'kernel32.dll' name 'SetPriorityClass';
-function  API_SetTextColor(hDC: longword; crColor: longword): longword; stdcall; external 'gdi32.dll' name 'SetTextColor';
+function  API_SetEndOfFile(hFile: nativeword): longbool; stdcall; external 'kernel32.dll' name 'SetEndOfFile';
+function  API_SetFilePointer(hFile: nativeword; lDistanceToMove: longword; lpDistanceToMoveHigh: pointer; dwMoveMethod: longword): longword; stdcall; external 'kernel32.dll' name 'SetFilePointer';
+function  API_SetFocus(hWnd: nativeword): nativeword; stdcall; external 'user32.dll' name 'SetFocus';
+function  API_SetForegroundWindow(hWnd: nativeword): longbool; stdcall; external 'user32.dll' name 'SetForegroundWindow';
+function  API_SetLayeredWindowAttributes(hWnd: nativeword; crKey: longword; bAlpha: byte; dwFlags: longword): longbool; stdcall; external 'user32.dll' name 'SetLayeredWindowAttributes';
+function  API_SetMenu(hWnd: nativeword; hMenu: nativeword): longbool; stdcall; external 'user32.dll' name 'SetMenu';
+function  API_SetPixel(hDC: nativeword; x: longint; y: longint; crColor: longword): longword; stdcall; external 'gdi32.dll' name 'SetPixel';
+function  API_SetPriorityClass(hProcess: nativeword; dwPriorityClass: longword): longbool; stdcall; external 'kernel32.dll' name 'SetPriorityClass';
+function  API_SetTextColor(hDC: nativeword; crColor: longword): longword; stdcall; external 'gdi32.dll' name 'SetTextColor';
 function  API_SetThreadExecutionState(esFlags: longword): longword; stdcall; external 'kernel32.dll' name 'SetThreadExecutionState';
-function  API_SetTimer(hWnd: longword; uIDEvent: longword; uElapse: longword; lpTimerFunc: pointer): longword; stdcall; external 'user32.dll' name 'SetTimer';
-function  API_SetWindowLong(hWnd: longword; nIndex: longint; dwNewLong: longword): longword; stdcall; external 'user32.dll' name 'SetWindowLongW';
-function  API_SetWindowPlacement(hWnd: longword; lpwndpl: pointer): longbool; stdcall; external 'user32.dll' name 'SetWindowPlacement';
-function  API_SetWindowPos(hWnd: longword; hWndInsertAfter: longword; x: longint; y: longint; cx: longint; cy: longint; uFlags: longword): longbool; stdcall; external 'user32.dll' name 'SetWindowPos';
-function  API_SetWindowText(hWnd: longword; lpString: pointer): longbool; stdcall; external 'user32.dll' name 'SetWindowTextW';
-function  API_SHCreateDirectoryEx(hWnd: longword; pszPath: pointer; psa: pointer): longbool; stdcall; external 'shell32.dll' name 'SHCreateDirectoryExW';
+function  API_SetTimer(hWnd: nativeword; uIDEvent: nativeword; uElapse: longword; lpTimerFunc: pointer): nativeword; stdcall; external 'user32.dll' name 'SetTimer';
+{$IFDEF CPU64}
+function  API_SetWindowLong(hWnd: nativeword; nIndex: longint; dwNewLong: nativeword): nativeword; stdcall; external 'user32.dll' name 'SetWindowLongPtrW';
+{$ELSE}
+function  API_SetWindowLong(hWnd: nativeword; nIndex: longint; dwNewLong: nativeword): nativeword; stdcall; external 'user32.dll' name 'SetWindowLongW';
+{$ENDIF}
+function  API_SetWindowPlacement(hWnd: nativeword; lpwndpl: pointer): longbool; stdcall; external 'user32.dll' name 'SetWindowPlacement';
+function  API_SetWindowPos(hWnd: nativeword; hWndInsertAfter: nativeword; x: longint; y: longint; cx: longint; cy: longint; uFlags: longword): longbool; stdcall; external 'user32.dll' name 'SetWindowPos';
+function  API_SetWindowText(hWnd: nativeword; lpString: pointer): longbool; stdcall; external 'user32.dll' name 'SetWindowTextW';
+function  API_SHCreateDirectoryEx(hWnd: nativeword; pszPath: pointer; psa: pointer): longbool; stdcall; external 'shell32.dll' name 'SHCreateDirectoryExW';
 function  API_SHCreateStdEnumFmtEtc(cfmt: longword; afmt: pointer; ppenumFormatEtc: pointer): longword; stdcall; external 'shell32.dll' name 'SHCreateStdEnumFmtEtc';
 procedure API_Sleep(dwMilliseconds: longword); stdcall; external 'kernel32.dll' name 'Sleep';
-function  API_StretchBlt(hdcDest: longword; nXDest: longint; nYDest: longint; nWidthDest: longint; nHeightDest: longint; hdcSrc: longword; nXSrc: longint; nYSrc: longint; nWidthSrc: longint; nHeightSrc: longint; dwRop: longword): longbool; stdcall; external 'gdi32.dll' name 'StretchBlt';
+function  API_StretchBlt(hdcDest: nativeword; nXDest: longint; nYDest: longint; nWidthDest: longint; nHeightDest: longint; hdcSrc: nativeword; nXSrc: longint; nYSrc: longint; nWidthSrc: longint; nHeightSrc: longint; dwRop: longword): longbool; stdcall; external 'gdi32.dll' name 'StretchBlt';
 function  API_SystemParametersInfo(uAction: longword; uParam: longword; pParam: pointer; fWinIni: longword): longbool; stdcall; external 'user32.dll' name 'SystemParametersInfoA';
 function  API_TranslateMessage(lpMsg: pointer): longbool; stdcall; external 'user32.dll' name 'TranslateMessage';
 function  API_TryEnterCriticalSection(lpCriticalSection: pointer): longbool; stdcall; external 'kernel32.dll' name 'TryEnterCriticalSection';
-function  API_UnregisterClass(lpClassName: pointer; hThisInstance: longword): longbool; stdcall; external 'user32.dll' name 'UnregisterClassW';
-function  API_UpdateWindow(hWnd: longword): longbool; stdcall; external 'user32.dll' name 'UpdateWindow';
-function  API_VirtualQuery(lpAddress: pointer; lpBuffer: pointer; dwLength: longword): longword; stdcall; external 'kernel32.dll' name 'VirtualQuery';
-function  API_waveOutClose(hwo: longword): longword; stdcall; external 'winmm.dll' name 'waveOutClose';
-function  API_waveOutGetDevCaps(uDeviceID: longword; pwoc: pointer; cbwoc: longword): longword; stdcall; external 'winmm.dll' name 'waveOutGetDevCapsW';
-function  API_waveOutGetNumDevs(): longword; stdcall; external 'winmm.dll' name 'waveOutGetNumDevs';
-function  API_waveOutOpen(phwo: pointer; uDeviceID: longword; pwfx: pointer; dwCallback: longword; dwCallbackInstance: longword; fdwOpen: longword): longword; stdcall; external 'winmm.dll' name 'waveOutOpen';
-function  API_waveOutPause(hwo: longword): longword stdcall; external 'winmm.dll' name 'waveOutPause';
-function  API_waveOutPrepareHeader(hwo: longword; pwh: pointer; cbwh: longword): longword; stdcall; external 'winmm.dll' name 'waveOutPrepareHeader';
-function  API_waveOutReset(hwo: longword): longword; stdcall; external 'winmm.dll' name 'waveOutReset';
-function  API_waveOutRestart(hwo: longword): longword; stdcall; external 'winmm.dll' name 'waveOutRestart';
-function  API_waveOutUnprepareHeader(hwo: longword; pwh: pointer; cbwh: longword): longword; stdcall; external 'winmm.dll' name 'waveOutUnprepareHeader';
-function  API_waveOutWrite(hwo: longword; pwh: pointer; cbwh: longword): longword; stdcall; external 'winmm.dll' name 'waveOutWrite';
+function  API_UnregisterClass(lpClassName: pointer; hThisInstance: nativeword): longbool; stdcall; external 'user32.dll' name 'UnregisterClassW';
+function  API_UnregisterHotKey(hWnd: nativeword; id: longint): longbool; stdcall; external 'user32.dll' name 'UnregisterHotKey';
+function  API_UpdateWindow(hWnd: nativeword): longbool; stdcall; external 'user32.dll' name 'UpdateWindow';
+function  API_VirtualQuery(lpAddress: pointer; lpBuffer: pointer; dwLength: nativeword): nativeword; stdcall; external 'kernel32.dll' name 'VirtualQuery';
 function  API_WideCharToMultiByte(dwCodePage: longword; dwFlags: longword; lpWideCharStr: pointer; cchWideChar: longint; lpMultiByteStr: pointer; cchMultiByte: longint; lpDefaultChar: pointer; lpUsedDefaultChar: pointer): longint; stdcall; external 'kernel32.dll' name 'WideCharToMultiByte';
-function  API_WriteFile(hFile: longword; lpBuffer: pointer; nNumberOfBytesToRead: longword; lpNumberOfBytesRead: pointer; lpOverlapped: pointer): longbool; stdcall; external 'kernel32.dll' name 'WriteFile';
-procedure API_ZeroMemory(Destination: pointer; Length: longword); stdcall; external 'kernel32.dll' name 'RtlZeroMemory';
-{$IFDEF ITASKBARLIST3}
-function  API_CoCreateInstance(rclsid: pointer; pUnkOuter: pointer; dwClsContext: longword; riid: pointer; ppv: pointer): longword; stdcall; external 'ole32.dll' name 'CoCreateInstance';
-function  API_CoInitialize(pvReserved: pointer): longword; stdcall; external 'ole32.dll' name 'CoInitialize';
-function  API_CoUninitialize(): longword; stdcall; external 'ole32.dll' name 'CoUninitialize';
-{$ENDIF}
-{$IFDEF COMNOEXCEPTION}
-{$IFNDEF ITASKBARLIST3}
-function  API_CoCreateInstance(rclsid: pointer; pUnkOuter: pointer; dwClsContext: longword; riid: pointer; ppv: pointer): longword; stdcall; external 'ole32.dll' name 'CoCreateInstance';
-{$ENDIF}
-{$ENDIF}
+function  API_WriteFile(hFile: nativeword; lpBuffer: pointer; nNumberOfBytesToRead: longword; lpNumberOfBytesRead: pointer; lpOverlapped: pointer): longbool; stdcall; external 'kernel32.dll' name 'WriteFile';
+procedure API_ZeroMemory(Destination: pointer; Length: nativeword); stdcall; external 'kernel32.dll' name 'RtlZeroMemory';
 
 
 // *************************************************************************************************************************************************************
 // 外部拡張コード
 // *************************************************************************************************************************************************************
 
+{$IFDEF FREEPASCAL}
+// ================================================================================
+// API_InterlockedDecrement - InterlockedDecrement の System 版
+// ================================================================================
+function API_InterlockedDecrement(lpAddend: pointer): longword;
+begin
+    result := longword(InterLockedDecrement(plongint(lpAddend)^));
+end;
+
+// ================================================================================
+// API_InterlockedIncrement - InterlockedIncrement の System 版
+// ================================================================================
+function API_InterlockedIncrement(lpAddend: pointer): longword;
+begin
+    result := longword(InterLockedIncrement(plongint(lpAddend)^));
+end;
+{$ENDIF}
+
 // ================================================================================
 // API_TransparentBlt - TransparentBlt の 32bit カラー対応版
 // ================================================================================
-procedure API_TransparentBlt(hdcDest: longword; nXDest: longint; nYDest: longint; nWidthDest: longint; nHeightDest: longint; hdcSrc: longword; nXSrc: longint;
+procedure API_TransparentBlt(hdcDest: nativeword; nXDest: longint; nYDest: longint; nWidthDest: longint; nHeightDest: longint; hdcSrc: nativeword; nXSrc: longint;
     nYSrc: longint; nWidthSrc: longint; nHeightSrc: longint; crTransparent: longword);
 var
-    hDCMaskBase: longword;
-    hBitmapMaskBase: longword;
-    hDCMaskDest: longword;
-    hBitmapMaskDest: longword;
+    hDCMaskBase: nativeword;
+    hBitmapMaskBase: nativeword;
+    hDCMaskDest: nativeword;
+    hBitmapMaskDest: nativeword;
     dwOriginalColor: longword;
 begin
     // デバイスコンテキストを作成
@@ -4223,7 +4402,7 @@ var
 begin
     result := false;
     dwResult := API_GetFileAttributes(StrToPtr(sPath));
-    if dwResult = INVALID_HANDLE_VALUE then exit;
+    if dwResult = INVALID_FILE_ATTRIBUTES then exit;
     result := longbool((dwResult xor dwFileMode) and FILE_ATTRIBUTE_DIRECTORY);
 end;
 
@@ -4232,11 +4411,11 @@ end;
 // ================================================================================
 function GetAnsiSize(P: pointer; Max: longword): longword;
 var
-    O: longword;
+    O: nativeword;
 begin
     result := 0;
-    O := longword(P);
-    while bytebool(pointer(O + result)^) and (result < Max) do Inc(result);
+    O := nativeword(P);
+    while (byte(pointer(O + result)^) <> 0) and (result < Max) do Inc(result);
 end;
 
 // ================================================================================
@@ -4244,11 +4423,11 @@ end;
 // ================================================================================
 function GetWideSize(P: pointer; Max: longword): longword;
 var
-    O: longword;
+    O: nativeword;
 begin
     result := 0;
-    O := longword(P);
-    while wordbool(pointer(O + result)^) and (result < Max) do Inc(result, 2);
+    O := nativeword(P);
+    while (word(pointer(O + result)^) <> 0) and (result < Max) do Inc(result, 2);
 end;
 
 // ================================================================================
@@ -4269,7 +4448,7 @@ begin
     Size := GetWideSize(pwidechar(WS), Length(WS) shl 1);
     if Size > Max then Size := Max;
     API_MoveMemory(P, pwidechar(WS), Size);
-    pwidechar(longword(P) + Size)^ := widechar(0);
+    pwidechar(nativeword(P) + Size)^ := widechar(0);
     result := Size;
 end;
 
@@ -4283,11 +4462,7 @@ begin
     result := Len;
     I := Len;
     StrData.qwData := $3030303030303030; // '00000000'
-{$IFDEF FREEPASCAL}
-    while not (not longbool(I) or not longbool(X)) do begin
-{$ELSE}
-    while longbool(I) and longbool(X) do begin
-{$ENDIF}
+    while (I <> 0) and (X <> 0) do begin
         Dec(I);
         StrData.cData[I] := HexTable[X and $F];
         X := X shr 4;
@@ -4304,11 +4479,7 @@ begin
     result := Len;
     I := Len;
     StrData.qwData := $3030303030303030; // '00000000'
-{$IFDEF FREEPASCAL}
-    while not (not longbool(I) or not longbool(X)) do begin
-{$ELSE}
-    while longbool(I) and longbool(X) do begin
-{$ENDIF}
+    while (I <> 0) and (X <> 0) do begin
         Dec(I);
         StrData.cData[I] := HexTable[X mod 10];
         X := X div 10;
@@ -4322,13 +4493,13 @@ function IntToStr(X: longword): utf8string; overload;
 var
     I: longword;
 begin
-    if not longbool(X) then begin
+    if X = 0 then begin
         result := '0';
         exit;
     end;
     I := 12;
     result := '00000000000';
-    while longbool(X) do begin
+    while X <> 0 do begin
         Dec(I);
         result[I] := HexTable[X mod 10];
         X := X div 10;
@@ -4350,7 +4521,7 @@ begin
     X := -X;
     I := 11;
     result := '00000000000';
-    while longbool(X) do begin
+    while X <> 0 do begin
         result[I] := HexTable[X mod 10];
         X := X div 10;
         Dec(I);
@@ -4433,17 +4604,7 @@ end;
 // ================================================================================
 function Includes(const S: utf8string; const W: utf8string): longbool;
 begin
-{$IFDEF FREEPASCAL}
-    // NOTE: Free Pascal の場合、longword を longbool にキャストしても、
-    // 内部的には -1 or 0 ではなく dwValue の値をそのまま使用するため、
-    // dwValue = 1 のとき、longbool(dwValue) and longbool(2) が false 扱いになる
-    // 確実に -1 or 0 に変換することで、上記判定が正しく true 扱いになる
-    if longbool(IndexOf(S, W)) then result := true else result := false;
-{$ELSE}
-    // NOTE: Boland Delphi の場合、longbool にキャストすると、内部的には必ず -1 or 0 になる
-    // ただし、ほとんどの場合無用な変換であるため、若干パフォーマンスが悪化する
-    result := longbool(IndexOf(S, W));
-{$ENDIF}
+    result := IndexOf(S, W) <> 0;
 end;
 
 // ================================================================================
@@ -4671,6 +4832,7 @@ var
 begin
     AssignFile(tf, 'spcplay.log');
     Append(tf);
+    if IOResult <> 0 then Rewrite(tf);
     Writeln(tf, S);
     CloseFile(tf);
 end;
@@ -4743,19 +4905,19 @@ begin
     cEnable := (cKOn xor Tempo.cKOn) and cKOn;
     Tempo.cKOn := cKOn;
     // 新しく KON されたチャンネルがない場合は終了
-    if not bytebool(cEnable) then exit;
+    if cEnable = 0 then exit;
     // 各チャンネルの最大音量を取得
     T64Count := Apu.T64Count^;
     cKOn := 1;
     for I := 0 to 7 do begin
-        if bytebool(cEnable and cKOn) then begin
+        if (cEnable and cKOn) <> 0 then begin
             // 平均音量を取得
             DspVoice := @Apu.DspReg.Voice[I];
             dwScan2 := Abs(shortint(DspVoice.VolumeLeft)) + Abs(shortint(DspVoice.VolumeRight));
             cValue := (dwScan2 shr 1) + (dwScan2 and 1);
             Tempo.Volume[I] := cValue;
             // 発音履歴を記録
-            if bytebool(cValue) then begin
+            if cValue <> 0 then begin
                 History.cChannel := I;
                 History.cSource := DspVoice.SoundSourcePlayBack;
                 History.cVolume := cValue;
@@ -4768,16 +4930,16 @@ begin
         Inc(cKOn, cKOn);
     end;
     // 解析対象のチャンネルがない場合は終了
-    if not bytebool(cEnable) then exit;
+    if cEnable = 0 then exit;
     // 各チャンネルの時間成分を取得
     cKOn := 1;
     for I := 0 to 7 do begin
-        if bytebool(cEnable and cKOn) then begin
+        if (cEnable and cKOn) <> 0 then begin
             // 前回 KON の時間差分からテンポを計算
             dwCount1 := Tempo.T64Count[I];
-            if longbool(dwCount1) then begin
+            if dwCount1 <> 0 then begin
                 dwBPM := T64Count - dwCount1;
-                if longbool(dwBPM) then dwBPM := 7680000 div dwBPM; // 60(bpm) * 64000(1sec) * 2 / count
+                if dwBPM <> 0 then dwBPM := 7680000 div dwBPM; // 60(bpm) * 64000(1sec) * 2 / count
                 // 重みづけ
                 if (dwBPM >= 521) and (dwBPM <= 800) then Inc(Tempo.Count[(dwBPM shr 2) + ((dwBPM shr 1) and 1)]);
                 if (dwBPM >= 240) and (dwBPM <= 520) then Inc(Tempo.Count[(dwBPM shr 2) + ((dwBPM shr 1) and 1)], 2);
@@ -4804,7 +4966,7 @@ begin
         Inc(cKOn, cKOn);
     end;
     // 解析対象のチャンネルがない場合は終了
-    if not bytebool(cEnable) then exit;
+    if cEnable = 0 then exit;
     // 解析基準となるテンポの範囲を計算
     dwCount3 := T64Count - Tempo.dwKOnTime;
     if dwCount3 >= 4800 then begin // 75ms (max 800bpm)
@@ -4814,13 +4976,13 @@ begin
         // 曲全体のテンポを計算
         dwBPM := 7680000 div dwCount3; // 60(bpm) * 64000(1sec) * 2 / count
         dwBPM := (dwBPM shr 1) + (dwBPM and 1);
-        while longbool(dwBPM) and (dwBPM <= 56) do Inc(dwBPM, dwBPM);
-        while longbool(dwBPM) and (dwBPM >= 204) do dwBPM := dwBPM shr 1;
+        while (dwBPM <> 0) and (dwBPM <= 56) do Inc(dwBPM, dwBPM);
+        while (dwBPM <> 0) and (dwBPM >= 204) do dwBPM := dwBPM shr 1;
         if dwBPM < 60 then dwBPM := 60;
         if dwBPM > 200 then dwBPM := 200;
         // 最小テンポを計算
         if dwBPM <= 70 then dwCount1 := 64 else dwCount1 := dwBPM - 6;
-        if bytebool(Tempo.cMinBPM) then begin
+        if Tempo.cMinBPM <> 0 then begin
             dwScan2 := Tempo.cMinBPM;
             if (dwCount1 <= dwScan2) or ((T64Count - Tempo.dwMinTime) >= 480000 {7.5sec}) then Tempo.dwMinTime := T64Count
             else dwCount1 := dwScan2 + 1;
@@ -4828,7 +4990,7 @@ begin
         // 最大テンポを計算
         if dwCount1 >= 184 then if dwBPM >= 194 then dwCount2 := 200 else dwCount2 := dwBPM + 6
         else if dwBPM >= 190 then dwCount2 := 196 else dwCount2 := dwBPM + 6;
-        if bytebool(Tempo.cMaxBPM) then begin
+        if Tempo.cMaxBPM <> 0 then begin
             dwScan2 := Tempo.cMaxBPM;
             if (dwCount2 >= dwScan2) or ((T64Count - Tempo.dwMaxTime) >= 320000 {5sec}) then Tempo.dwMaxTime := T64Count
             else dwCount2 := dwScan2 - (Tempo.cKOnCount and 1);
@@ -4839,8 +5001,8 @@ begin
         Tempo.cMaxBPM := dwCount2;
     end else begin
         // 解析基準範囲が未決定の場合は、仮設定
-        if not bytebool(Tempo.cMinBPM) then Tempo.cMinBPM := 120;
-        if not bytebool(Tempo.cMaxBPM) then Tempo.cMaxBPM := 140;
+        if Tempo.cMinBPM = 0 then Tempo.cMinBPM := 120;
+        if Tempo.cMaxBPM = 0 then Tempo.cMaxBPM := 140;
         dwCount1 := Tempo.cMinBPM;
         dwCount2 := Tempo.cMaxBPM;
     end;
@@ -4851,12 +5013,12 @@ begin
     cEnable := $31; // 1-4
     if dwCount2 >= 140 then begin
         cValue := ((dwCount2 * 6553) shr 16) - (longword(dwCount2 >= 170) and 1) - 4; // max * 0.1 - (4 or 5)
-        if not bytebool(Tempo.cKOnCountOld) and (Tempo.cKOnCount <= cValue) then begin
+        if (Tempo.cKOnCountOld = 0) and (Tempo.cKOnCount <= cValue) then begin
             // 初回解析時に発音回数が少ない場合、最小テンポの基準範囲を 1/2 に設定
             dwCount1 := dwCount1 shr 1;
             if dwCount1 < 64 then dwCount1 := 64;
             cEnable := $41; // A-D
-        end else if bytebool(Tempo.cKOnCountOld) and (Tempo.cKOnCountOld <= cValue) then begin
+        end else if (Tempo.cKOnCountOld <> 0) and (Tempo.cKOnCountOld <= cValue) then begin
             // 前回解析時に発音回数が少ない場合、最小・最大テンポの基準範囲を 1/2 に設定
             dwCount1 := dwCount1 shr 1;
             dwCount2 := (dwCount2 shr 1) + 3; // min 73
@@ -4902,14 +5064,14 @@ begin
         Inc(dwBPM, longword(I + I) * dwCount3);
         Inc(dwCount1, dwCount3);
     end;
-    if longbool(dwCount1) then begin
+    if dwCount1 <> 0 then begin
         dwBPM := dwBPM div dwCount1;
         dwBPM := (dwBPM shr 1) + (dwBPM and 1);
     end;
     // 三拍子・三連符を考慮して中央値を補正
     if (dwBPM >= 96) and ((dwBPM <= 128) or (dwBPM >= 176)) and (dwCount1 >= 16) then begin
         dwScan1 := ((dwBPM shl (1 + (longword(dwBPM <= 150) and 1))) * 21845) shr 16; // x2/3 or x4/3
-        if longbool(Tempo.dwTripleTime) or ((dwScan1 >= Tempo.cMinBPM) and (dwScan1 <= Tempo.cMaxBPM)) then begin
+        if (Tempo.dwTripleTime <> 0) or ((dwScan1 >= Tempo.cMinBPM) and (dwScan1 <= Tempo.cMaxBPM)) then begin
             // 新しい中央値を計算
             dwScan2 := dwScan1;
             Dec(dwScan1, 5);
@@ -4926,7 +5088,7 @@ begin
             end;
             // 三連符検出の重み基準値
             dwCount3 := 30;
-            if longbool(Tempo.dwTripleTime) then dwCount3 := 10;
+            if Tempo.dwTripleTime <> 0 then dwCount3 := 10;
             if (dwCount2 >= dwCount3) and (dwCount2 >= (dwCount1 shr 3)) then begin
                 dwBPM := dwBPM div dwCount2;
                 dwBPM := (dwBPM shr 1) + (dwBPM and 1);
@@ -4939,7 +5101,7 @@ begin
         end;
     end;
     // テンポが推測できなかった場合 (初回のみ)
-    if not bytebool(Tempo.cBPM) and not longbool(dwBPM) then begin
+    if (Tempo.cBPM = 0) and (dwBPM = 0) then begin
         if (cBPM2 - cBPM1) <= 20 then begin
             // テンポ解析範囲の誤差から推測
             dwBPM := (cBPM1 + cBPM2) shr 1;
@@ -4955,7 +5117,7 @@ begin
                     Tempo.cMode := cEnable + 3;
                 end;
             end;
-            if longbool(dwBPM) then begin
+            if dwBPM <> 0 then begin
                 if dwBPM <= 70 then cBPM1 := 60 else cBPM1 := dwBPM - 10;
                 if dwBPM >= 190 then cBPM2 := 200 else cBPM2 := dwBPM + 10;
                 Tempo.cMinBPM := cBPM1;
@@ -4965,15 +5127,15 @@ begin
     end;
     // テンポを推測済みで、解析開始から規定時間が経過した場合、解析結果をクリア
     dwCount2 := T64Count - Tempo.dwStartTime;
-    if bytebool(Tempo.cBPM) and ((dwCount1 >= 600) or (dwCount2 >= 240000 {3.75sec})
+    if (Tempo.cBPM <> 0) and ((dwCount1 >= 600) or (dwCount2 >= 240000 {3.75sec})
             or (Tempo.cBPM < cBPM1) or (Tempo.cBPM > cBPM2)) then begin
         // KON カウントを学習
         if (Tempo.cBPM < cBPM1) or (Tempo.cBPM > cBPM2) then begin
-            if longbool(dwBPM) and ((dwCount1 >= 30) or (dwCount2 >= 120000 {1.875sec})) then Tempo.cBPM := dwBPM
-            else if not bytebool(Tempo.cKOnCountOld) then Tempo.cBPM := dwBPM;
+            if (dwBPM <> 0) and ((dwCount1 >= 30) or (dwCount2 >= 120000 {1.875sec})) then Tempo.cBPM := dwBPM
+            else if Tempo.cKOnCountOld = 0 then Tempo.cBPM := dwBPM;
             Tempo.cKOnCountOld := 0; // 学習リセット
         end else begin
-            if longbool(dwBPM) and (dwCount1 >= 30) then Tempo.cBPM := dwBPM;
+            if (dwBPM <> 0) and (dwCount1 >= 30) then Tempo.cBPM := dwBPM;
             Tempo.cKOnCountOld := Tempo.cKOnCount;
             if cEnable = $41 then Dec(Tempo.cKOnCountOld) else Inc(Tempo.cKOnCountOld);
         end;
@@ -4990,11 +5152,11 @@ begin
         end;
         // カウンタをクリア
         API_ZeroMemory(@Tempo.Count, SizeOf(Tempo.Count));
-        if longbool(dwCount3) then Tempo.Count[dwBPM] := dwCount3;
+        if dwCount3 <> 0 then Tempo.Count[dwBPM] := dwCount3;
         exit;
     end;
     // 件数が基準値以上、または、規定時間経過後のテンポを推測値として記録
-    if longbool(dwBPM) and ((dwCount1 >= 60) or (dwCount2 >= 240000 {3.75sec})) then begin
+    if (dwBPM <> 0) and ((dwCount1 >= 60) or (dwCount2 >= 240000 {3.75sec})) then begin
         Tempo.cBPM := dwBPM;
         // テンポの揺れを防止
         if (dwBPM >= 60) and (dwBPM <= 200) and (dwBPM >= Tempo.cMinBPM) and (dwBPM <= Tempo.cMaxBPM) then
@@ -5011,7 +5173,7 @@ begin
         CBE_REQBP: RequestBreakPoint();
         CBE_DSPREG: begin
             dwTemp := dwAddr and $7F;
-            if wordbool(Status.DSPCheat[dwTemp]) then result := Status.DSPCheat[dwTemp] and $FF;
+            if Status.DSPCheat[dwTemp] <> 0 then result := Status.DSPCheat[dwTemp] and $FF;
             if Status.bWaveWrite and Option.bBPM then case dwTemp of
                 $4C: AnalyzeTempo();
                 $5C: Status.Tempo.cKOn := Status.Tempo.cKOn and (dwValue xor $FF and $FF);
@@ -5022,10 +5184,10 @@ begin
         end;
         CBE_S700FCH: begin
             if not Status.bWaveWrite then exit
-            else if longbool(Status.dwNextTick and BRKP_NEXT_STOP) then Status.dwNextTick := (Status.dwNextTick and $FF) or BRKP_STOPPED
-            else if longbool(Status.dwNextTick and BRKP_STOPPED) then result := dwValue or (Status.dwNextTick and $FF)
-            else if longbool(Status.dwNextTick and BRKP_RELEASE) then Status.dwNextTick := 0
-            else result := dwValue or (Status.BreakPoint[longword(lpData) and $FFFF] and $7F);
+            else if (Status.dwNextTick and BRKP_NEXT_STOP) <> 0 then Status.dwNextTick := (Status.dwNextTick and $FF) or BRKP_STOPPED
+            else if (Status.dwNextTick and BRKP_STOPPED) <> 0 then result := dwValue or (Status.dwNextTick and $FF)
+            else if (Status.dwNextTick and BRKP_RELEASE) <> 0 then Status.dwNextTick := 0
+            else result := dwValue or (Status.BreakPoint[nativeword(lpData) and $FFFF] and $7F);
 {$IFDEF DEBUGLOG}
             _WriteLog(Concat('SPC700: ', IntToStr(dwAddr), ' ', IntToStr(dwValue), ' ', IntToStr(longword(lpData))));
 {$ENDIF}
@@ -5036,20 +5198,20 @@ end;
 // ================================================================================
 // WindowProc - ウィンドウプロシージャ
 // ================================================================================
-function _WindowProc(hWnd: longword; msg: longword; wParam: longword; lParam: longword): longword; stdcall;
+function _WindowProc(hWnd: nativeword; msg: longword; wParam: nativeword; lParam: nativeword): nativeword; stdcall;
 var
     dwDef: longword;
 begin
     // メッセージ処理
     dwDef := 0;
     result := Status.cfMain.WindowProc(hWnd, msg, wParam, lParam, dwDef);
-    if not longbool(dwDef) then result := API_DefWindowProc(hWnd, msg, wParam, lParam);
+    if dwDef = 0 then result := API_DefWindowProc(hWnd, msg, wParam, lParam);
 end;
 
 // ================================================================================
 // WinMain - ウィンドウメイン関数
 // ================================================================================
-function _WinMain(hThisInstance: longword; hPrevInstance: longword; lpArgs: pointer; nCmdShow: longint): longword; stdcall;
+function _WinMain(hThisInstance: nativeword; hPrevInstance: nativeword; lpArgs: pointer; nCmdShow: longint): longword; stdcall;
 var
     cfMain: CWINDOWMAIN;
     cwWindowMain: CWINDOW;
@@ -5076,7 +5238,7 @@ begin
     Status.cfMain := cfMain;
     dwBuffer := cfMain.CreateWindow(hThisInstance, CLASS_NAME);
     // 起動に成功した場合
-    if not longbool(dwBuffer) then begin
+    if dwBuffer = 0 then begin
         // ウィンドウを取得
         cwWindowMain := cfMain.cwWindowMain;
         // メッセージを受け取るまで待機する。 WM_QUIT の場合はループを抜ける
@@ -5126,7 +5288,7 @@ begin
                             // クリティカルセクションを開始
                             API_EnterCriticalSection(@CriticalSectionStatic);
                             // SNESAPU コンテキストを解放
-                            if longbool(Status.lpContext) then FreeMem(Status.lpContext, Status.dwContextSize);
+                            if Status.lpContext <> NULLPOINTER then FreeMem(Status.lpContext, Status.dwContextSize);
                             // SNESAPU コンテキストを取得
                             Status.dwContextSize := Apu.GetSNESAPUContextSize();
                             cwWindowMain.SetCaption(IntToStr(Status.dwContextSize));
@@ -5140,7 +5302,7 @@ begin
                             // クリティカルセクションを開始
                             API_EnterCriticalSection(@CriticalSectionStatic);
                             // SNESAPU コンテキストを設定
-                            if longbool(Status.lpContext) then Apu.SetSNESAPUContext(Status.lpContext);
+                            if Status.lpContext <> NULLPOINTER then Apu.SetSNESAPUContext(Status.lpContext);
                             // クリティカルセクションを終了
                             API_LeaveCriticalSection(@CriticalSectionStatic);
                         end;
@@ -5153,7 +5315,7 @@ begin
                         VK_DOWN: dwKeyCode := VK_NUMPAD2; // ↓ キー
                     end;
                     // キーが処理されていない場合
-                    if not Status.bCtrlButton or longbool(Msg.wParam and $100) then case dwKeyCode of
+                    if not Status.bCtrlButton or ((Msg.wParam and $100) <> 0) then case dwKeyCode of
                         VK_ESCAPE: cwWindowMain.PostMessage(WM_APP_MESSAGE, WM_APP_MINIMIZE, NULL); // ESC キー
                         VK_TAB: cfMain.SetTabFocus(Msg.hWnd, not Status.bShiftButton); // Tab キー
                         VK_SHIFT: cfMain.SetChangeFunction(true); // Shift キー
@@ -5225,7 +5387,7 @@ begin
                         else cwWindowMain.PostMessage(WM_APP_MESSAGE, WM_APP_SEEK, Msg.lParam);
                     end else if Msg.hWnd = cfMain.cwPlayList.hWnd then begin
                         cfMain.DragFile(Msg.msg, Msg.wParam, Msg.lParam);
-                    end else if (Msg.msg = WM_LBUTTONDBLCLK) and longbool(API_GetWindowLong(Msg.hWnd, GWL_STYLE) and BS_OWNERDRAW) then begin
+                    end else if (Msg.msg = WM_LBUTTONDBLCLK) and ((API_GetWindowLong(Msg.hWnd, GWL_STYLE) and BS_OWNERDRAW) <> 0) then begin
                         // NOTE: BS_OWNERDRAW の場合、BS_NOTIFY が自動的にセットされ、ボタンのダブルクリックが
                         // 機能してしまうため、WM_LBUTTONDBLCLK を WM_LBUTTONDOWN に強制的に変更する
                         Msg.msg := WM_LBUTTONDOWN;
@@ -5250,7 +5412,7 @@ begin
                     end;
                 end;
                 WM_RBUTTONUP: cfMain.SetChangeFunction(true); // 右ボタン
-                WM_XBUTTONDOWN, WM_XBUTTONDBLCLK: if Status.bShiftButton xor longbool(Msg.wParam and $40) then cfMain.SetChangeInfo(false, -1)
+                WM_XBUTTONDOWN, WM_XBUTTONDBLCLK: if Status.bShiftButton xor ((Msg.wParam and $40) <> 0) then cfMain.SetChangeInfo(false, -1)
                     else cfMain.SetChangeInfo(false, 1); // 拡張ボタン
                 WM_MOUSEMOVE: if Msg.hWnd = cfMain.cwPlayList.hWnd then begin // マウス移動
                     cfMain.DragFile(Msg.msg, Msg.wParam, Msg.lParam);
@@ -5258,7 +5420,7 @@ begin
                 end;
                 WM_MOUSEWHEEL: // ホイール：Ctrl キーが押されている場合は移動、 Ctrl キーが押されていない場合はスクロール
                     if Status.bCtrlButton then
-                        if longbool(Msg.wParam and $80000000) then cfMain.ListDown()
+                        if (Msg.wParam and $80000000) <> 0 then cfMain.ListDown()
                         else cfMain.ListUp()
                     else Msg.hWnd := cfMain.cwPlayList.hWnd;
             end;
@@ -5288,7 +5450,7 @@ end;
 // ================================================================================
 // StaticProc - ラベルプロシージャ
 // ================================================================================
-function _StaticProc(hWnd: longword; msg: longword; wParam: longword; lParam: longword): longword; stdcall;
+function _StaticProc(hWnd: nativeword; msg: longword; wParam: nativeword; lParam: nativeword): nativeword; stdcall;
 begin
     // システムが再描画を開始する場合
     if msg = WM_PAINT then begin
@@ -5313,7 +5475,7 @@ end;
 // ================================================================================
 // WaveThread - スレッドプロシージャ
 // ================================================================================
-function _WaveThread(lpData: longword): longint; stdcall;
+function _WaveThread(lpData: nativeword): longint; stdcall;
 var
     cfMain: CWINDOWMAIN;
     cwWindowMain: CWINDOW;
@@ -5336,12 +5498,12 @@ begin
                 // 次の音声データを作成してデバイスに転送
                 cfMain.WaveProc(WAVE_PROC_WRITE_WAVE);
                 // リフレッシュ用の空メッセージを送信 (for wine)
-                if longbool(Status.dwWaveMessage) then begin
+                if Status.dwWaveMessage <> 0 then begin
                     cwWindowMain.PostMessage(WM_APP_MESSAGE, WM_APP_WAVE_PROC, NULL);
                     Dec(Status.dwWaveMessage);
                 end;
                 // スリープ抑制メッセージを送信 (for Windows XP 以降)
-                if longbool(Option.dwNoSleep) then begin
+                if Option.dwNoSleep <> 0 then begin
                     Inc(Status.dwNoSleepTime, Option.dwBufferTime);
                     if Status.dwNoSleepTime >= NO_SLEEP_INTERVAL then API_SetThreadExecutionState(Option.dwNoSleep and $FFFF);
                     while Status.dwNoSleepTime >= NO_SLEEP_INTERVAL do Dec(Status.dwNoSleepTime, NO_SLEEP_INTERVAL);
@@ -5355,7 +5517,7 @@ begin
                 // クリティカルセクションを開始
                 API_EnterCriticalSection(@CriticalSectionThread);
                 // リピート開始位置が設定されている場合はシーク
-                if Status.bWaveWrite and Status.bTimeRepeat and longbool(Status.dwStartTime) then
+                if Status.bWaveWrite and Status.bTimeRepeat and (Status.dwStartTime <> 0) then
                     cfMain.SPCSeek(Status.dwStartTime, true);
                 // 演奏開始
                 cfMain.WaveStart();
@@ -5408,6 +5570,7 @@ begin
     result := Msg.wParam;
 end;
 
+{$IFNDEF NOOLEDROP}
 // ================================================================================
 // OLEIDropSourceAddRef - IDropSource インターフェイス参照
 // ================================================================================
@@ -5431,10 +5594,10 @@ begin
     IDropSource := lpDropSource;
     result := API_InterlockedDecrement(@IDropSource.dwRefCnt);
     // 参照カウントが 0 でない場合は終了
-    if longbool(result) then exit;
+    if result <> 0 then exit;
     // メモリを解放
-    API_GlobalFree(longword(IDropSource.lpVtbl));
-    API_GlobalFree(longword(IDropSource));
+    API_GlobalFree(nativeword(IDropSource.lpVtbl));
+    API_GlobalFree(nativeword(IDropSource));
 end;
 
 // ================================================================================
@@ -5473,7 +5636,7 @@ begin
     if fEscapePressed or (dwKey = (MK_LBUTTON or MK_RBUTTON)) then begin
         // ドラッグ中に ESC キーが押された場合はドラッグをキャンセル
         result := DRAGDROP_S_CANCEL;
-    end else if not longbool(dwKey) then begin
+    end else if dwKey = 0 then begin
         // マウスのボタンが離れた場合はドロップ実行
         result := DRAGDROP_S_DROP;
     end else result := S_OK;
@@ -5512,12 +5675,12 @@ begin
     IDataObject := lpDataObject;
     result := API_InterlockedDecrement(@IDataObject.dwRefCnt);
     // 参照カウントが 0 でない場合は終了
-    if longbool(result) then exit;
+    if result <> 0 then exit;
     // 保持しているデータをすべて解放
-    if longbool(IDataObject.dwObjectCnt) then for I := 0 to IDataObject.dwObjectCnt - 1 do API_ReleaseStgMedium(@IDataObject.Objects[I].StgMedium);
+    if IDataObject.dwObjectCnt <> 0 then for I := 0 to IDataObject.dwObjectCnt - 1 do API_ReleaseStgMedium(@IDataObject.Objects[I].StgMedium);
     // メモリを解放
-    API_GlobalFree(longword(IDataObject.lpVtbl));
-    API_GlobalFree(longword(IDataObject));
+    API_GlobalFree(nativeword(IDataObject.lpVtbl));
+    API_GlobalFree(nativeword(IDataObject));
 end;
 
 // ================================================================================
@@ -5549,7 +5712,7 @@ end;
 // ================================================================================
 function _OLEIDataObjectCopyData(lpDestMedium: pointer; cfFormat: word; lpSrcMedium: pointer): longword;
 var
-    handle: longword;
+    handle: nativeword;
     SrcStgMedium: ^TSTGMEDIUM;
     DestStgMedium: ^TSTGMEDIUM;
 begin
@@ -5564,7 +5727,7 @@ begin
     // データのインスタンスをコピー
     handle := API_OleDuplicateData(SrcStgMedium.handle, cfFormat, GMEM_FIXED);
     // インスタンスのコピーに失敗した場合は終了
-    if not longbool(handle) then begin
+    if handle = NULL then begin
         result := E_OUTOFMEMORY;
         exit;
     end;
@@ -5587,13 +5750,13 @@ var
     SelfObject: ^TDROPOBJECT;
 begin
     // フォーマット定義が NULL の場合は終了
-    if not longbool(lpFormatEtc) or not longbool(lpStgMedium) then begin
+    if (lpFormatEtc = NULLPOINTER) or (lpStgMedium = NULLPOINTER) then begin
         result := E_INVALIDARG;
         exit;
     end;
     // 要求されたフォーマットが埋め込みオブジェクトでない場合は終了
     FormatEtc := lpFormatEtc;
-    if not longbool(FormatEtc.dwAspect and DVASPECT_CONTENT) then begin
+    if (FormatEtc.dwAspect and DVASPECT_CONTENT) = 0 then begin
         result := DV_E_DVASPECT;
         exit;
     end;
@@ -5601,12 +5764,12 @@ begin
     IDataObject := lpDataObject;
     SelfObject := NULLPOINTER;
     result := DV_E_FORMATETC;
-    if longbool(IDataObject.dwObjectCnt) then for I := 0 to IDataObject.dwObjectCnt - 1 do begin
+    if IDataObject.dwObjectCnt <> 0 then for I := 0 to IDataObject.dwObjectCnt - 1 do begin
         SelfObject := @IDataObject.Objects[I];
         if (FormatEtc.cfFormat = SelfObject.FormatEtc.cfFormat)
         and (FormatEtc.lindex = SelfObject.FormatEtc.lindex)
-        and longbool(FormatEtc.dwAspect and SelfObject.FormatEtc.dwAspect)
-        and longbool(FormatEtc.tymed and SelfObject.FormatEtc.tymed) then begin
+        and ((FormatEtc.dwAspect and SelfObject.FormatEtc.dwAspect) <> 0)
+        and ((FormatEtc.tymed and SelfObject.FormatEtc.tymed) <> 0) then begin
             // 想定したフォーマット
             result := S_OK;
             break;
@@ -5638,25 +5801,25 @@ var
     SelfObject: ^TDROPOBJECT;
 begin
     // フォーマット定義が NULL の場合は終了
-    if not longbool(lpFormatEtc) then begin
+    if lpFormatEtc = NULLPOINTER then begin
         result := E_INVALIDARG;
         exit;
     end;
     // 要求されたフォーマットが埋め込みオブジェクトでない場合は終了
     FormatEtc := lpFormatEtc;
-    if not longbool(FormatEtc.dwAspect and DVASPECT_CONTENT) then begin
+    if (FormatEtc.dwAspect and DVASPECT_CONTENT) = 0 then begin
         result := DV_E_DVASPECT;
         exit;
     end;
     // 要求されたフォーマットが想定しているフォーマットを検索
     IDataObject := lpDataObject;
     result := DV_E_FORMATETC;
-    if longbool(IDataObject.dwObjectCnt) then for I := 0 to IDataObject.dwObjectCnt - 1 do begin
+    if IDataObject.dwObjectCnt <> 0 then for I := 0 to IDataObject.dwObjectCnt - 1 do begin
         SelfObject := @IDataObject.Objects[I];
         if (FormatEtc.cfFormat = SelfObject.FormatEtc.cfFormat)
         and (FormatEtc.lindex = SelfObject.FormatEtc.lindex)
-        and longbool(FormatEtc.dwAspect and SelfObject.FormatEtc.dwAspect)
-        and longbool(FormatEtc.tymed and SelfObject.FormatEtc.tymed) then begin
+        and ((FormatEtc.dwAspect and SelfObject.FormatEtc.dwAspect) <> 0)
+        and ((FormatEtc.tymed and SelfObject.FormatEtc.tymed) <> 0) then begin
             // 想定したフォーマット
             result := S_OK;
             break;
@@ -5673,7 +5836,7 @@ var
     FormatEtcOut: ^TFORMATETC;
 begin
     // フォーマット定義が NULL の場合は終了
-    if not longbool(lpFormatEtcIn) or not longbool(lpFormatEtcOut) then begin
+    if (lpFormatEtcIn = NULLPOINTER) or (lpFormatEtcOut = NULLPOINTER) then begin
         result := E_INVALIDARG;
         exit;
     end;
@@ -5701,26 +5864,26 @@ var
     OldStgMedium: TSTGMEDIUM;
 begin
     // フォーマット定義が NULL の場合は終了
-    if not longbool(lpFormatEtc) or not longbool(lpStgMedium) then begin
+    if (lpFormatEtc = NULLPOINTER) or (lpStgMedium = NULLPOINTER) then begin
         result := E_INVALIDARG;
         exit;
     end;
     // 対象デバイスが指定されたフォーマットは未サポート
     FormatEtc := lpFormatEtc;
     StgMedium := lpStgMedium;
-    if longbool(FormatEtc.ptd) then begin
+    if FormatEtc.ptd <> NULLPOINTER then begin
         result := DV_E_FORMATETC;
         exit;
     end;
     // HGLOBAL 以外のデータは未サポート
-    if not longbool(FormatEtc.tymed and TYMED_HGLOBAL) or (StgMedium.tymed <> TYMED_HGLOBAL) then begin
+    if ((FormatEtc.tymed and TYMED_HGLOBAL) = 0) or (StgMedium.tymed <> TYMED_HGLOBAL) then begin
         result := DV_E_TYMED;
         exit;
     end;
     // 同じフォーマットのデータを検索
     IDataObject := lpDataObject;
     dwIndex := -1;
-    if longbool(IDataObject.dwObjectCnt) then for I := 0 to IDataObject.dwObjectCnt - 1 do begin
+    if IDataObject.dwObjectCnt <> 0 then for I := 0 to IDataObject.dwObjectCnt - 1 do begin
         SelfObject := @IDataObject.Objects[I];
         if (FormatEtc.cfFormat = SelfObject.FormatEtc.cfFormat)
         and (FormatEtc.dwAspect = SelfObject.FormatEtc.dwAspect)
@@ -5781,11 +5944,11 @@ begin
     // フォーマット配列を初期化
     IDataObject := lpDataObject;
     dwObjectCnt := IDataObject.dwObjectCnt;
-    if not longbool(dwObjectCnt) then Inc(dwObjectCnt);
+    if dwObjectCnt = 0 then Inc(dwObjectCnt);
     SetLength(Formats, dwObjectCnt);
     // 対応フォーマットの一覧を作成
     dwObjectCnt := IDataObject.dwObjectCnt;
-    if longbool(dwObjectCnt) then for I := 0 to dwObjectCnt - 1 do Formats[I] := IDataObject.Objects[I].FormatEtc;
+    if dwObjectCnt <> 0 then for I := 0 to dwObjectCnt - 1 do Formats[I] := IDataObject.Objects[I].FormatEtc;
     // 標準の IEnumFORMATETC 実装を生成
     result := API_SHCreateStdEnumFmtEtc(dwObjectCnt, @Formats[0], lplpEnumFormatEtc);
 end;
@@ -5816,16 +5979,93 @@ begin
     // 未サポート
     result := OLE_E_ADVISENOTSUPPORTED;
 end;
+{$ENDIF}
+
+{$IFNDEF NOSMTC}
+// ================================================================================
+// SMTCButtonPressedAddRef - SMTC ボタン通知インターフェイス参照
+// ================================================================================
+function _SMTCButtonPressedAddRef(lpHandler: pointer): longword; stdcall;
+var
+    Handler: ^TSMTCBUTTONPRESSEDHANDLER;
+begin
+    // 参照カウントをインクリメント
+    Handler := lpHandler;
+    result := API_InterlockedIncrement(@Handler.dwRefCnt);
+end;
+
+// ================================================================================
+// SMTCButtonPressedRelease - SMTC ボタン通知インターフェイス解放
+// ================================================================================
+function _SMTCButtonPressedRelease(lpHandler: pointer): longword; stdcall;
+var
+    Handler: ^TSMTCBUTTONPRESSEDHANDLER;
+begin
+    // 参照カウントをデクリメント
+    Handler := lpHandler;
+    result := API_InterlockedDecrement(@Handler.dwRefCnt);
+end;
+
+// ================================================================================
+// SMTCButtonPressedQueryInterface - SMTC ボタン通知インターフェイス初期化
+// ================================================================================
+function _SMTCButtonPressedQueryInterface(lpHandler: pointer; priid: pointer; lplpHandler: pointer): longword; stdcall;
+var
+    Guid: ^TGUID;
+    DblPointer: ^TDBLPOINTER;
+begin
+    // 初期化
+    Guid := priid;
+    DblPointer := lplpHandler;
+    // 要求された GUID を確認
+    if IsEqualsGUID(Guid^, IID_SMTCButtonPressedHandler) or IsEqualsGUID(Guid^, IID_IAgileObject) or IsEqualsGUID(Guid^, IID_IUnknown) then begin
+        DblPointer.p := lpHandler;
+        _SMTCButtonPressedAddRef(lpHandler);
+        result := S_OK;
+    end else begin
+        // その他の GUID を要求された場合は存在しない情報を設定
+        DblPointer.p := NULLPOINTER;
+        result := E_NOINTERFACE;
+    end;
+end;
+
+// ================================================================================
+// SMTCButtonPressedInvoke - SMTC のボタンが押された
+// ================================================================================
+function _SMTCButtonPressedInvoke(lpHandler: pointer; lpSender: pointer; lpArgs: pointer): longword; stdcall;
+var
+    Handler: ^TSMTCBUTTONPRESSEDHANDLER;
+    ISmtcEventArgs: ^TISMTCBUTTONPRESSEDEVENTARGS;
+    dwButton: longword;
+    dwKey: longword;
+begin
+    // 初期化
+    result := S_OK;
+    Handler := lpHandler;
+    ISmtcEventArgs := lpArgs;
+    // 押されたボタンを取得
+    if (ISmtcEventArgs = NULLPOINTER) or (ISmtcEventArgs.lpVtbl.COMISMTCButtonPressedEventArgsGetButton(ISmtcEventArgs, @dwButton) <> S_OK) then exit;
+    // NOTE: バックグラウンドスレッドから呼び出されるため、ホットキーのメッセージとしてメインウィンドウに転送する
+    // 再生、一時停止は SMTC が再生状態を把握しているため、切り替えではなく個別のコマンドとして扱う
+    case dwButton of
+        SMTC_BUTTON_PLAY: dwKey := VK_PLAY;
+        SMTC_BUTTON_PAUSE: dwKey := VK_PAUSE;
+        SMTC_BUTTON_STOP: dwKey := VK_MEDIA_STOP;
+        SMTC_BUTTON_NEXT: dwKey := VK_MEDIA_NEXT_TRACK;
+        SMTC_BUTTON_PREVIOUS: dwKey := VK_MEDIA_PREV_TRACK;
+        else exit;
+    end;
+    API_PostMessage(Handler.hWnd, WM_HOTKEY, dwKey, NULL);
+end;
+{$ENDIF}
 
 {$IFDEF SPCDEBUG}
 procedure _SPCDebug(pc: longword; ya: word; x: byte; psw: byte; sp: longword; cnt: longword); cdecl;
 begin
-
 end;
 
 procedure _DSPDebug(reg: pointer; val: byte); cdecl;
 begin
-
 end;
 {$ENDIF}
 
@@ -5867,8 +6107,8 @@ end;
 // ================================================================================
 // CreateClass - クラス作成
 // ================================================================================
-procedure CCLASS.CreateClass(lpWindowProc: pointer; hThisInstance: longword; const sClassName: utf8string; dwStyle: longword; lpIcon: pointer;
-    lpSmallIcon: pointer; hCursor: longword; hbrBackground: longword);
+procedure CCLASS.CreateClass(lpWindowProc: pointer; hThisInstance: nativeword; const sClassName: utf8string; dwStyle: longword; lpIcon: pointer;
+    lpSmallIcon: pointer; hCursor: nativeword; hbrBackground: nativeword);
 var
     WndClassEx: TWNDCLASSEX;
 begin
@@ -5879,17 +6119,17 @@ begin
     WndClassEx.hThisInstance := hThisInstance;
     WndClassEx.lpszMenuName := pwidechar(longword(word(1)));
     WndClassEx.lpszClassName := StrToPtr(sClassName);
-    if longbool(lpIcon) then WndClassEx.hIcon := API_LoadIcon(hThisInstance, lpIcon);
-    if longbool(hCursor) then WndClassEx.hCursor := API_LoadCursor(NULL, pointer(hCursor));
-    if longbool(hbrBackground) then WndClassEx.hbrBackground := hbrBackground;
-    if longbool(lpSmallIcon) then WndClassEx.hIconSm := API_LoadIcon(hThisInstance, lpSmallIcon);
+    if lpIcon <> NULLPOINTER then WndClassEx.hIcon := API_LoadIcon(hThisInstance, lpIcon);
+    if hCursor <> NULL then WndClassEx.hCursor := API_LoadCursor(NULL, pointer(hCursor));
+    if hbrBackground <> NULL then WndClassEx.hbrBackground := hbrBackground;
+    if lpSmallIcon <> NULLPOINTER then WndClassEx.hIconSm := API_LoadIcon(hThisInstance, lpSmallIcon);
     API_RegisterClassEx(@WndClassEx);
 end;
 
 // ================================================================================
 // DeleteClass - クラス削除
 // ================================================================================
-procedure CCLASS.DeleteClass(hThisInstance: longword; const sClassName: utf8string);
+procedure CCLASS.DeleteClass(hThisInstance: nativeword; const sClassName: utf8string);
 begin
     API_UnregisterClass(StrToPtr(sClassName), hThisInstance);
 end;
@@ -5954,7 +6194,7 @@ end;
 // ================================================================================
 // AppendMenu - メニュー項目追加
 // ================================================================================
-procedure CMENU.AppendMenu(dwID: longword; const sString: utf8string; hSubMenuID: longword);
+procedure CMENU.AppendMenu(dwID: longword; const sString: utf8string; hSubMenuID: nativeword);
 begin
     API_AppendMenu(hMenu, MF_STRING or MF_POPUP, hSubMenuID, StrToPtr(sString));
 end;
@@ -6011,7 +6251,7 @@ end;
 // ================================================================================
 // InsertMenu - メニュー項目追加
 // ================================================================================
-procedure CMENU.InsertMenu(dwID: longword; dwAfterId: longword; const sString: utf8string; hSubMenuID: longword);
+procedure CMENU.InsertMenu(dwID: longword; dwAfterId: longword; const sString: utf8string; hSubMenuID: nativeword);
 begin
     API_InsertMenu(hMenu, dwAfterId, MF_BYCOMMAND or MF_STRING or MF_POPUP, hSubMenuID, StrToPtr(sString));
 end;
@@ -6067,7 +6307,7 @@ end;
 // ================================================================================
 // DrawMenuBar - メニューバー描画
 // ================================================================================
-function CMENUBAR.DrawMenuBar(hWnd: longword; lParam: longword): longword;
+function CMENUBAR.DrawMenuBar(hWnd: nativeword; lParam: nativeword): nativeword;
 var
     UahMenu: ^TUAHMENU;
     MenuBarInfo: TMENUBARINFO;
@@ -6097,7 +6337,7 @@ end;
 // ================================================================================
 // DrawMenuBorder - メニュー境界描画
 // ================================================================================
-procedure CMENUBAR.DrawMenuBorder(hWnd: longword);
+procedure CMENUBAR.DrawMenuBorder(hWnd: nativeword);
 var
     MenuBarInfo: TMENUBARINFO;
     MenuRect: TRECT;
@@ -6121,20 +6361,20 @@ end;
 // ================================================================================
 // DrawMenuItem - メニューアイテム描画
 // ================================================================================
-function CMENUBAR.DrawMenuItem(hWnd: longword; lParam: longword): longword;
+function CMENUBAR.DrawMenuItem(hWnd: nativeword; lParam: nativeword): nativeword;
 var
     UahMenuItem: ^TUAHDRAWMENUITEM;
-    hDLL: longword;
+    hDLL: nativeword;
     lpText: pointer;
     dwFlags: longword;
     wsData: widestring;
-    hTheme: longword;
+    hTheme: nativeword;
     MenuItemInfo: TMENUITEMINFO;
     Opts: TDTTOPTS;
-    API_DrawThemeTextEx: function(hTheme: longword; hDC: longword; iPartId: longint; iStateId: longint; pszText: pointer; cchText: longint;
+    API_DrawThemeTextEx: function(hTheme: nativeword; hDC: nativeword; iPartId: longint; iStateId: longint; pszText: pointer; cchText: longint;
         dwTextFlags: longword; pRect: pointer; pOptions: pointer): longword; stdcall;
-    API_OpenThemeData: function(hWnd: longword; pszClassList: pointer): longword; stdcall;
-    API_CloseThemeData: function(hTheme: longword): longword; stdcall;
+    API_OpenThemeData: function(hWnd: nativeword; pszClassList: pointer): nativeword; stdcall;
+    API_CloseThemeData: function(hTheme: nativeword): longword; stdcall;
 begin
     // 初期化
     result := 0;
@@ -6142,12 +6382,12 @@ begin
     if (Status.OsVersionInfo.dwMajorVersion < 6) then exit;
     // UXTHEME.DLL のロードに失敗した場合は終了
     hDLL := API_LoadLibraryEx(StrToPtr('uxtheme.dll'), NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if not longbool(hDLL) then exit;
+    if hDLL = NULL then exit;
     // メニューバーを描画 (for Windows Vista 以降)
     @API_DrawThemeTextEx := API_GetProcAddress(hDLL, pchar('DrawThemeTextEx'));
     @API_OpenThemeData := API_GetProcAddress(hDLL, pchar('OpenThemeData'));
     @API_CloseThemeData := API_GetProcAddress(hDLL, pchar('CloseThemeData'));
-    if longbool(@API_DrawThemeTextEx) and longbool(@API_OpenThemeData) and longbool(@API_CloseThemeData) then begin
+    if (@API_DrawThemeTextEx <> NULLPOINTER) and (@API_OpenThemeData <> NULLPOINTER) and (@API_CloseThemeData <> NULLPOINTER) then begin
         // 初期化
         UahMenuItem := pointer(lParam);
         // バッファを確保
@@ -6165,23 +6405,23 @@ begin
         Opts.cbSize := SizeOf(TDTTOPTS);
         Opts.dwFlags := 1; // DTT_TEXTCOLOR
         // 文字色・背景色を設定
-        if longbool(UahMenuItem.Struct.itemState and (ODS_DISABLED or ODS_GRAYED)) then begin
+        if (UahMenuItem.Struct.itemState and (ODS_DISABLED or ODS_GRAYED)) <> 0 then begin
             Opts.crText := COLOR_DARK_DISABLED;
             API_FillRect(UahMenuItem.Menu.hDC, @UahMenuItem.Struct.rcItem, Status.hMenuBrush);
-        end else if longbool(UahMenuItem.Struct.itemState and ODS_INACTIVE) then begin
+        end else if (UahMenuItem.Struct.itemState and ODS_INACTIVE) <> 0 then begin
             Opts.crText := COLOR_DARK_INACTIVE;
             API_FillRect(UahMenuItem.Menu.hDC, @UahMenuItem.Struct.rcItem, Status.hMenuBrush);
-        end else if longbool(UahMenuItem.Struct.itemState and ODS_HOTLIGHT) then begin
+        end else if (UahMenuItem.Struct.itemState and ODS_HOTLIGHT) <> 0 then begin
             Opts.crText := COLOR_DARK_LIGHT;
             API_FillRect(UahMenuItem.Menu.hDC, @UahMenuItem.Struct.rcItem, ORG_COLOR_GRAYTEXT);
-        end else if longbool(UahMenuItem.Struct.itemState and ODS_SELECTED) then begin
+        end else if (UahMenuItem.Struct.itemState and ODS_SELECTED) <> 0 then begin
             Opts.crText := COLOR_DARK_LIGHT;
             API_FillRect(UahMenuItem.Menu.hDC, @UahMenuItem.Struct.rcItem, ORG_COLOR_HIGHLIGHT);
         end else begin
             Opts.crText := COLOR_DARK_LIGHT;
             API_FillRect(UahMenuItem.Menu.hDC, @UahMenuItem.Struct.rcItem, Status.hMenuBrush);
         end;
-        if longbool(UahMenuItem.Struct.itemState and ODS_NOACCEL) then begin
+        if (UahMenuItem.Struct.itemState and ODS_NOACCEL) <> 0 then begin
             dwFlags := dwFlags or DT_HIDEPREFIX;
         end;
         // 文字色を適用
@@ -6191,7 +6431,7 @@ begin
             $8, // MENU_BARITEM
             $1, // MBI_NORMAL
             lpText, MenuItemInfo.cch, dwFlags, @UahMenuItem.Struct.rcItem, @Opts);
-        if longbool(hTheme) then API_CloseThemeData(hTheme);
+        if hTheme <> NULL then API_CloseThemeData(hTheme);
         // バッファを解放
         FreeMem(lpText, 256);
         // 成功
@@ -6209,7 +6449,7 @@ end;
 // ================================================================================
 // CreateItem - ウィンドウアイテム作成
 // ================================================================================
-procedure CWINDOW.CreateItem(hThisInstance: longword; hMainWnd: longword; hFont: longword; const sItemName: utf8string; const sCaption: utf8string;
+procedure CWINDOW.CreateItem(hThisInstance: nativeword; hMainWnd: nativeword; hFont: nativeword; const sItemName: utf8string; const sCaption: utf8string;
     dwItemID: longword; dwStylePlus: longword; dwStyleExPlus: longword; Box: TBOX);
 var
     dwStyle: longword;
@@ -6225,7 +6465,7 @@ end;
 // ================================================================================
 // CreateWindow - ウィンドウ作成
 // ================================================================================
-procedure CWINDOW.CreateWindow(hThisInstance: longword; const sClassName: utf8string; const sWndName: utf8string; dwStylePlus: longword;
+procedure CWINDOW.CreateWindow(hThisInstance: nativeword; const sClassName: utf8string; const sWndName: utf8string; dwStylePlus: longword;
     dwStyleExPlus: longword; Box: TBOX);
 var
     dwStyle: longword;
@@ -6332,7 +6572,7 @@ end;
 // ================================================================================
 // PostMessage - 非同期メッセージ送信
 // ================================================================================
-function CWINDOW.PostMessage(msg: longword; wParam: longword; lParam: longword): longbool;
+function CWINDOW.PostMessage(msg: longword; wParam: nativeword; lParam: nativeword): longbool;
 begin
     result := API_PostMessage(hWnd, msg, wParam, lParam);
 end;
@@ -6340,7 +6580,7 @@ end;
 // ================================================================================
 // SendMessage - 同期メッセージ送信
 // ================================================================================
-function CWINDOW.SendMessage(msg: longword; wParam: longword): longword;
+function CWINDOW.SendMessage(msg: longword; wParam: nativeword): nativeword;
 begin
     result := API_SendMessage(hWnd, msg, wParam, longword(NULL));
 end;
@@ -6348,7 +6588,7 @@ end;
 // ================================================================================
 // SendMessage - 同期メッセージ送信
 // ================================================================================
-function CWINDOW.SendMessage(msg: longword; wParam: longword; lParam: longword): longword;
+function CWINDOW.SendMessage(msg: longword; wParam: nativeword; lParam: nativeword): nativeword;
 begin
     result := API_SendMessage(hWnd, msg, wParam, lParam);
 end;
@@ -6356,15 +6596,15 @@ end;
 // ================================================================================
 // SendMessage - 同期メッセージ送信
 // ================================================================================
-function CWINDOW.SendMessage(msg: longword; wParam: longword; lParam: pointer): longword;
+function CWINDOW.SendMessage(msg: longword; wParam: nativeword; lParam: pointer): nativeword;
 begin
-    result := API_SendMessage(hWnd, msg, wParam, longword(lParam));
+    result := API_SendMessage(hWnd, msg, wParam, nativeword(lParam));
 end;
 
 // ================================================================================
 // SendMessage - 同期メッセージ送信 (Ansi 互換)
 // ================================================================================
-function CWINDOW.SendMessageA(msg: longword; wParam: longword; lParam: pointer): longword;
+function CWINDOW.SendMessageA(msg: longword; wParam: nativeword; lParam: pointer): nativeword;
 var
     lpBuffer: pointer;
     dwCount: longword;
@@ -6375,20 +6615,20 @@ begin
     GetMem(lpBuffer, dwSize);
     API_ZeroMemory(lpBuffer, dwSize);
     API_MultiByteToWideChar(CP_ACP, NULL, lParam, -1, lpBuffer, dwCount);
-    result := API_SendMessage(hWnd, msg, wParam, longword(lpBuffer));
+    result := API_SendMessage(hWnd, msg, wParam, nativeword(lpBuffer));
     FreeMem(lpBuffer, dwSize);
 end;
 
 // ================================================================================
 // SendMessage - 同期メッセージ送信 (Ansi 互換)
 // ================================================================================
-function CWINDOW.SendMessageA(msg: longword; wParam: longword; lParam: pointer; dwParamSize: longword): longword;
+function CWINDOW.SendMessageA(msg: longword; wParam: nativeword; lParam: pointer; dwParamSize: longword): nativeword;
 var
     lpBuffer: pointer;
     dwSize: longword;
 begin
     GetMem(lpBuffer, BUFFER_SIZE_LPARAM);
-    result := API_SendMessage(hWnd, msg, wParam, longword(lpBuffer));
+    result := API_SendMessage(hWnd, msg, wParam, nativeword(lpBuffer));
     dwSize := API_WideCharToMultiByte(CP_ACP, NULL, lpBuffer, -1, NULLPOINTER, NULL, NULLPOINTER, NULLPOINTER);
     if dwSize >= dwParamSize then dwSize := dwParamSize - 1;
     API_WideCharToMultiByte(CP_ACP, NULL, lpBuffer, -1, lParam, dwSize, NULLPOINTER, NULLPOINTER);
@@ -6438,7 +6678,7 @@ end;
 // ================================================================================
 procedure CWINDOW.SetWindowTopMost(bTopMost: longbool);
 var
-    hWndInsertAfter: longword;
+    hWndInsertAfter: nativeword;
 begin
     if bTopMost then hWndInsertAfter := HWND_TOPMOST else hWndInsertAfter := HWND_NOTOPMOST;
     API_SetWindowPos(hWnd, hWndInsertAfter, NULL, NULL, NULL, NULL, SWP_NOACTIVATE or SWP_NOMOVE or SWP_NOSIZE);
@@ -6464,7 +6704,7 @@ end;
 // ================================================================================
 // CreateItem - ボタン作成
 // ================================================================================
-procedure CBUTTON.CreateItem(hThisInstance: longword; hMainWnd: longword; hFont: longword; const sItemName: utf8string; const sCaption: utf8string;
+procedure CBUTTON.CreateItem(hThisInstance: nativeword; hMainWnd: nativeword; hFont: nativeword; const sItemName: utf8string; const sCaption: utf8string;
     dwItemID: longword; dwStylePlus: longword; Box: TBOX);
 var
     dwStyle: longword;
@@ -6485,12 +6725,12 @@ end;
 // ================================================================================
 // DrawItem - ボタン描画
 // ================================================================================
-function CBUTTON.DrawItem(lParam: longword; bHighlight: longbool): longword;
+function CBUTTON.DrawItem(lParam: nativeword; bHighlight: longbool): nativeword;
 var
     Struct: ^TDRAWITEMSTRUCT;
-    hWnd: longword;
-    hDC: longword;
-    hBitmap: longword;
+    hWnd: nativeword;
+    hDC: nativeword;
+    hBitmap: nativeword;
     dwWidth: longword;
     dwHeight: longword;
     bPushed: longbool;
@@ -6593,7 +6833,7 @@ var
     dwSelect1: longint;
     dwSelect2: longint;
     dwInsert: longint;
-    hFile: longword;
+    hFile: nativeword;
     dwReadSize: longword;
     bAdd: longbool;
     bSelect: longbool;
@@ -6608,13 +6848,13 @@ begin
     // プレイリストのアイテム数を取得
     dwFileCount := cwSortList.SendMessage(LB_GETCOUNT, NULL);
     // プレイリストにアイテムが登録されていない場合は終了
-    if not longbool(dwFileCount) then exit;
+    if dwFileCount = 0 then exit;
     // キーボードの状態を取得 (Status.bShiftButton 等では状態を取得不可)
     API_GetKeyboardState(@KeyState);
     // 再描画禁止
     cwPlayList.SendMessage(WM_SETREDRAW, 0);
     // Ctrl キーが押されている場合
-    if bytebool(KeyState.k[VK_CONTROL] and $80) then begin
+    if (KeyState.k[VK_CONTROL] and $80) <> 0 then begin
         // プレイリストをすべてクリア
         cwFileList.SendMessage(LB_RESETCONTENT, NULL);
         cwPlayList.SendMessage(LB_RESETCONTENT, NULL);
@@ -6667,7 +6907,7 @@ begin
         GetID666Format(SPCHdr);
         // タイトルを取得
         API_ZeroMemory(lpTitle, BUFFER_SIZE_TITLE);
-        if not bytebool(SPCHdr.TagFormat) or not bytebool(SPCHdr.Title[0]) then GetFileTitle(sPath, lpTitle)
+        if (SPCHdr.TagFormat = 0) or (SPCHdr.Title[0] = NULLCHAR) then GetFileTitle(sPath, lpTitle)
         else API_MoveMemory(lpTitle, @SPCHdr.Title[0], COPY_SIZE_TITLE);
         // テキストの制御コードをスペースに変換
         pV := lpTitle;
@@ -6711,14 +6951,15 @@ end;
 // ================================================================================
 // CreateWindow - ウィンドウ作成
 // ================================================================================
-function CWINDOWMAIN.CreateWindow(hThisInstance: longword; const sClassName: utf8string): longword;
+function CWINDOWMAIN.CreateWindow(hThisInstance: nativeword; const sClassName: utf8string): longword;
 var
     I: longint;
     J: longint;
     K: longint;
-    hFile: longword;
+    hFile: nativeword;
     dwBuffer: longword;
-    hError: longword;
+    hDLL: nativeword;
+    hError: nativeword;
     sInfo: utf8string;
     sData: utf8string;
     sBuffer: utf8string;
@@ -6732,17 +6973,17 @@ var
     dwLeft: longint;
     dwPlayDefault: longint;
     dwTop: longint;
-    hWndApp: longword;
-    hFontApp: longword;
-    hDCStatic: longword;
+    hWndApp: nativeword;
+    hFontApp: nativeword;
+    hDCStatic: nativeword;
     wsData: widestring;
     Box: TBOX;
-    API_DwmSetWindowAttribute: function(hWnd: longword; dwAttribute: longword; pvAttribute: pointer; cbAttribute: longword): longword; stdcall;
+    API_DwmSetWindowAttribute: function(hWnd: nativeword; dwAttribute: longword; pvAttribute: pointer; cbAttribute: longword): longword; stdcall;
     API_FlushMenuThemes: function(): longword; stdcall;
-    API_RegisterPowerSettingNotification: function(hRecipient: longword; powerSettingGuid: pointer; flags: longword): longword; stdcall;
-    API_RegisterSuspendResumeNotification: function(hRecipient: longword; flags: longword): longword; stdcall;
+    API_RegisterPowerSettingNotification: function(hRecipient: nativeword; powerSettingGuid: pointer; flags: longword): nativeword; stdcall;
+    API_RegisterSuspendResumeNotification: function(hRecipient: nativeword; flags: longword): nativeword; stdcall;
     API_SetPreferredAppMode: function(dwMode: longword): longword; stdcall;
-    API_SetWindowTheme: function(hWnd: longword; pszSubAppName: pointer; pszSubIdList: pointer): longword; stdcall;
+    API_SetWindowTheme: function(hWnd: nativeword; pszSubAppName: pointer; pszSubIdList: pointer): longword; stdcall;
 {$IFDEF UACDROP}
     API_ChangeWindowMessageFilter: function(msg: longword; dwFlag: longword): longword; stdcall;
 {$ENDIF}
@@ -6906,13 +7147,13 @@ begin
         end else begin
             // SPC パスが指定されていない場合は終了
             sSPCFile := GetParameter(I, J, true);
-            if not longbool(Length(sSPCFile)) then begin
+            if Length(sSPCFile) = 0 then begin
                 StdErr(Concat('[ERROR] SPC file path is required.', CRLF));
                 exit;
             end;
             // ファイルが読み取れない場合は終了
             if GetFileType(sSPCFile, false, false) <> FILE_TYPE_SPC then begin
-                StdErr(Concat('[ERROR] This is not an SPC file, or file not found.', CRLF));
+                StdErr(Concat('[ERROR] The file is not an SPC file or does not exist.', CRLF));
                 exit;
             end;
             break;
@@ -6921,7 +7162,7 @@ begin
         sBuffer := Trim(Copy(sBuffer, I, J));
     end;
     // 出力先パスが指定されていない場合、SPC ファイル名から作成
-    if not longbool(Length(sWAVFile)) then begin
+    if Length(sWAVFile) = 0 then begin
         J := 0;
         K := Length(sSPCFile);
         for I := 1 to K do begin
@@ -6929,7 +7170,7 @@ begin
             if IsPathSeparator(sSPCFile, I) then J := 0;
             if IsSingleByte(sSPCFile, I, '.') then J := I;
         end;
-        if longbool(J) then sWAVFile := Concat(Copy(sSPCFile, 1, J), 'wav')
+        if J <> 0 then sWAVFile := Concat(Copy(sSPCFile, 1, J), 'wav')
         else sWAVFile := Concat(sSPCFile, '.wav');
     end;
     // SPC をフルパスに変換
@@ -6953,7 +7194,7 @@ begin
             end;
             if IsSingleByte(sSPCFile, I, '.') then K := I;
         end;
-        if not longbool(K) then K := L + 1;
+        if K = 0 then K := L + 1;
         sWAVFile := Concat(Copy(sWAVFile, 1, Length(sWAVFile) - 1), Copy(sSPCFile, J + 1, K - J - 1), '.wav');
     end;
     // WAVE をフルパスに変換
@@ -6969,30 +7210,30 @@ begin
     // WAVE ファイルが存在する場合は終了
     if not bForce and (GetFileType(sWAVFile, false, false) <> FILE_TYPE_NOTEXIST) then begin
         StdErr(Concat('[ERROR] Output path already exists.', CRLF,
-            '  Add -f option to overwrite, or add -o option to output to another path.', CRLF,
+            '  Use -f to overwrite, or -o to write to another path.', CRLF,
             '  Output path: ', sWAVFile, CRLF));
         exit;
     end;
     // チャンネルミュートを設定値に変換
-    if longbool(Length(sMute)) then begin
+    if Length(sMute) <> 0 then begin
         J := Length(sMute);
         for I := 1 to J do begin
             C := sMute[I];
             if (byte(C) >= $31) and (byte(C) <= $38) then dwMute := dwMute or (1 shl (byte(C) - $31));
         end;
         // ソロに有効なチャンネルがない場合は指定を無視
-        if not longbool(dwMute) and longbool(dwReverse) then sMute := ''
+        if (dwMute = 0) and (dwReverse <> 0) then sMute := ''
         else dwMute := dwMute xor dwReverse;
     end;
     // WAVE ファイルを出力
     if bConsole then begin
         // SNESAPU.DLL の初期化に失敗した場合は終了
-        if longbool(dwResult) then begin
-            StdErr(Concat('[ERROR] Initializing application is failed. code=', IntToStr(100 + dwResult), CRLF));
+        if dwResult <> 0 then begin
+            StdErr(Concat('[ERROR] Failed to start the application. code=', IntToStr(longword(100 + dwResult)), CRLF));
             exit;
         end;
         // チャンネルミュートを設定
-        if longbool(Length(sMute)) then Option.dwMute := dwMute;
+        if Length(sMute) <> 0 then Option.dwMute := dwMute;
         // 音量を設定
         if dwAmp <= $40000 then Option.dwAmp := dwAmp;
         // 強制ノイズを設定
@@ -7005,7 +7246,7 @@ begin
         // WAVE 出力中を取得
         dwResult := cwWindowMain.SendMessage(WM_APP_MESSAGE, WM_APP_WAVE_OUTPUT or $80 {bShift=false, bQuiet=false, bReady=true});
         // WAVE 出力中の場合は終了
-        if longbool(dwResult) then begin
+        if dwResult <> 0 then begin
             StdErr(Concat('[ERROR] Application is busy.', CRLF));
             exit;
         end;
@@ -7020,7 +7261,7 @@ begin
         cwStaticFile.SendMessage(WM_SETTEXT, NULL, lpBuffer);
         cwWindowMain.SendMessage(WM_APP_MESSAGE, WM_APP_TRANSMIT {bAutoPlay=false}, cwStaticFile.hWnd xor Status.dwCheckSum);
         // チャンネルミュートを設定
-        if longbool(Length(sMute)) then cwWindowMain.SendMessage(WM_APP_MESSAGE, WM_APP_SET_MUTE, dwMute);
+        if Length(sMute) <> 0 then cwWindowMain.SendMessage(WM_APP_MESSAGE, WM_APP_SET_MUTE, dwMute);
         // 音量を設定
         if dwAmp <= $40000 then cwWindowMain.SendMessage(WM_APP_MESSAGE, WM_APP_SET_AMP, dwAmp);
         // 強制ノイズを設定
@@ -7050,6 +7291,30 @@ var
     dwCount: longword;
     dwAddr: array[0..255] of longword;
 
+procedure FlushBreakPoint();
+var
+    I: longint;
+begin
+    // メッセージが確定していない場合は終了
+    if dwMessage = 0 then exit;
+    // アドレスが確定していない場合は終了
+    if dwCount = 0 then exit;
+    // アドレス指定がないメッセージの場合は NULL をセット
+    if dwCount = $FFFFFFFF then begin
+        dwCount := 1;
+        dwAddr[0] := NULL;
+    end;
+    // 停止フラグが未指定の場合は SPC_HALT を設定
+    if dwOption = $FFFFFFFF then dwOption := 1;
+    // メッセージを送信
+    for I := 0 to dwCount - 1 do cwWindowMain.SendMessage(WM_APP_MESSAGE, dwMessage or (dwAddr[I] and $FFFF), dwOption);
+    // 初期化
+    dwMessage := NULL;
+    dwOption := NULL;
+    dwCount := NULL;
+    API_ZeroMemory(@dwAddr, 1024);
+end;
+
 procedure ListBreakPoint();
 var
     dwNext: longword;
@@ -7064,7 +7329,7 @@ var
 procedure FlushGroup();
 begin
     // アドレスがない場合は終了
-    if not longbool(dwGroupCount) then exit;
+    if dwGroupCount = 0 then exit;
     // 停止方法は、まとめたアドレスの後ろに指定する
     case dwGroupMode of
         $1: sCommand := Concat(sCommand, ' -s', sGroup, ' mixed');
@@ -7088,12 +7353,12 @@ begin
         // 指定したアドレス以降で、最初に設定されているブレイクポイントを取得
         dwResult := cwWindowMain.SendMessage(WM_APP_MESSAGE, WM_APP_BP_NEXT or dwNext);
         // 応答がない場合は終了
-        if not longbool(dwResult and $80000000) then begin
+        if (dwResult and $80000000) = 0 then begin
             StdErr(Concat('[ERROR] Breakpoints could not be listed.', CRLF));
             exit;
         end;
         // 見つからない場合はループを抜ける
-        if not longbool(dwResult and $01000000) then break;
+        if (dwResult and $01000000) = 0 then break;
         // ブレイクポイントの情報を出力
         dwNext := (dwResult shr 8) and $FFFF;
         case dwResult and $7F of
@@ -7102,10 +7367,10 @@ begin
             $3: sMode := 'hard ';
             else sMode := Concat('$', IntToHexStr(dwResult and $7F, 2), '  ');
         end;
-        if longbool(dwResult and $80) then sType := 'Script700' else sType := 'external';
+        if (dwResult and $80) <> 0 then sType := 'Script700' else sType := 'external';
         StdOut(Concat('$', IntToHexStr(dwNext, 4), ' : ', sMode, ' ', sType, CRLF));
         // コマンドオプションのサンプルを記録
-        if not longbool(dwResult and $80) and ((dwResult and $7F) >= $1) and ((dwResult and $7F) <= $3) then begin
+        if ((dwResult and $80) = 0) and ((dwResult and $7F) >= $1) and ((dwResult and $7F) <= $3) then begin
             if ((dwResult and $7F) <> dwGroupMode) or (dwGroupCount >= 256) then FlushGroup();
             dwGroupMode := dwResult and $7F;
             sGroup := Concat(sGroup, ' $', IntToHexStr(dwNext, 4));
@@ -7116,31 +7381,7 @@ begin
     end;
     // 設定し直すためのコマンドラインを出力
     FlushGroup();
-    if longbool(Length(sCommand)) then StdOut(Concat(CRLF, '-bp', sCommand, CRLF));
-end;
-
-procedure FlushBreakPoint();
-var
-    I: longint;
-begin
-    // メッセージが確定していない場合は終了
-    if not longbool(dwMessage) then exit;
-    // アドレスが確定していない場合は終了
-    if not longbool(dwCount) then exit;
-    // アドレス指定がないメッセージの場合は NULL をセット
-    if dwCount = $FFFFFFFF then begin
-        dwCount := 1;
-        dwAddr[0] := NULL;
-    end;
-    // 停止フラグが未指定の場合は SPC_HALT を設定
-    if dwOption = $FFFFFFFF then dwOption := 1;
-    // メッセージを送信
-    for I := 0 to dwCount - 1 do cwWindowMain.SendMessage(WM_APP_MESSAGE, dwMessage or (dwAddr[I] and $FFFF), dwOption);
-    // 初期化
-    dwMessage := NULL;
-    dwOption := NULL;
-    dwCount := NULL;
-    API_ZeroMemory(@dwAddr, 1024);
+    if Length(sCommand) <> 0 then StdOut(Concat(CRLF, '-bp', sCommand, CRLF));
 end;
 
 begin
@@ -7232,7 +7473,7 @@ begin
             // アドレス
             K := StrOrHexToInt(GetParameter(I, J, false), $FFFFFFFF);
             // アドレスを記録
-            if longbool(dwMessage) and (dwCount < 256) and (K <= $FFFF) then begin
+            if (dwMessage <> 0) and (dwCount < 256) and (K <= $FFFF) then begin
                 dwAddr[dwCount] := K;
                 Inc(dwCount);
             end;
@@ -7266,12 +7507,12 @@ begin
         // DSP チートを取得
         dwValue := cwWindowMain.SendMessage(WM_APP_MESSAGE, WM_APP_DSP_GET or dwAddr);
         // 応答がない場合は終了
-        if not longbool(dwValue and $80000000) then begin
+        if (dwValue and $80000000) = 0 then begin
             StdErr(Concat('[ERROR] DSP cheats could not be listed.', CRLF));
             exit;
         end;
         // 設定されている場合
-        if longbool(dwValue and $100) then begin
+        if (dwValue and $100) <> 0 then begin
             // DSP チートの情報を出力
             StdOut(Concat('$', IntToHexStr(dwAddr, 2), ' : forced to $', IntToHexStr(dwValue and $FF, 2), CRLF));
             // コマンドオプションのサンプルを記録
@@ -7279,7 +7520,7 @@ begin
         end;
     end;
     // 設定し直すためのコマンドラインを出力
-    if longbool(Length(sCommand)) then StdOut(Concat(CRLF, '-dsp -s', sCommand, CRLF));
+    if Length(sCommand) <> 0 then StdOut(Concat(CRLF, '-dsp -s', sCommand, CRLF));
 end;
 
 begin
@@ -7340,7 +7581,7 @@ begin
                 $2: begin
                     // アドレスを取得
                     K := IndexOf(sTemp, '=');
-                    if longbool(K) then dwAddr := StrOrHexToInt(Copy(sTemp, 1, K - 1), $FFFFFFFF)
+                    if K <> 0 then dwAddr := StrOrHexToInt(Copy(sTemp, 1, K - 1), $FFFFFFFF)
                     else dwAddr := StrOrHexToInt(sTemp, $FFFFFFFF);
                     // メッセージを送信
                     if (dwAddr <= $7F) then cwWindowMain.SendMessage(WM_APP_MESSAGE, WM_APP_DSP_CHEAT or dwAddr, $FFFFFFFF);
@@ -7473,12 +7714,12 @@ begin
         // 音色ミュートを取得
         dwValue := cwWindowMain.SendMessage(WM_APP_MESSAGE, WM_APP_DSP_MUTE_GET or dwSource);
         // 応答がない場合は終了
-        if not longbool(dwValue and $80000000) then begin
+        if (dwValue and $80000000) = 0 then begin
             StdErr(Concat('[ERROR] Source mutes could not be listed.', CRLF));
             exit;
         end;
         // ミュートされている場合
-        if longbool(dwValue and $1) then begin
+        if (dwValue and $1) <> 0 then begin
             // ミュートとして記録
             sMuteList := Concat(sMuteList, '$', IntToHexStr(dwSource, 2), ' : muted', CRLF);
             sMute := Concat(sMute, ' $', IntToHexStr(dwSource, 2));
@@ -7490,7 +7731,7 @@ begin
         end;
     end;
     // ミュートがない場合は終了
-    if not longbool(dwCount) then exit;
+    if dwCount = 0 then exit;
     // 一覧と設定し直すためのコマンドラインを出力 (ミュートが半数を超える場合はソロで表示)
     if (dwCount > 128) and (dwCount < 256) then StdOut(Concat(sSoloList, CRLF, '-src -s', sSolo, CRLF))
     else StdOut(Concat(sMuteList, CRLF, '-src -c', sMute, CRLF));
@@ -7535,7 +7776,7 @@ begin
         end else begin
             // 値
             dwValue := StrOrHexToInt(GetParameter(I, J, false), $FFFFFFFF);
-            if (dwValue < 256) and longbool(dwMute) then begin
+            if (dwValue < 256) and (dwMute <> 0) then begin
                 cwWindowMain.SendMessage(WM_APP_MESSAGE, WM_APP_DSP_MUTE or dwValue, dwMute);
                 // ソロの場合は次からミュートに切り替え
                 if dwMute = 1 then dwMute := 2;
@@ -7575,22 +7816,6 @@ begin
     result := Box;
 end;
 
-function ScalableWindowBox(nLeft: longint; nTop: longint; nWidth: longint; nHeight: longint): TBOX;
-begin
-    if Status.dwScale = 2 then begin
-        Box.left := nLeft;
-        Box.top := nTop;
-        Box.width := nWidth;
-        Box.height := nHeight;
-    end else begin
-        Box.left := (nLeft * Status.dwScale) shr 1;
-        Box.top := (nTop * Status.dwScale) shr 1;
-        Box.width := (nWidth * Status.dwScale) shr 1;
-        Box.height := (nHeight * Status.dwScale) shr 1;
-    end;
-    result := Box;
-end;
-
 {$IFNDEF TRY700A}{$IFNDEF TRY700W}{$IFDEF SIGNATURE}
 function CheckImageHash(const sPath: utf8string; dwBase: longword): longword;
 var
@@ -7603,7 +7828,7 @@ begin
     dwResult := API_MapFileAndCheckSum(StrToPtr(sData), @dwHeaderSum, @dwCheckSum);
     // ファイルのオープンに失敗した場合は終了
     result := dwBase + dwResult; // dwResult = 0～4
-    if longbool(dwResult) then exit;
+    if dwResult <> 0 then exit;
     // チェックサムが一致しない場合は終了
     result := dwBase + 9;
     if dwHeaderSum <> dwCheckSum then exit;
@@ -7613,39 +7838,6 @@ begin
     result := 0;
 end;
 {$ENDIF}{$ENDIF}{$ENDIF}
-
-procedure SetMenuTextAndTip(var cmMenu: CMENU; nSize: longint; dwBase: longint; MsgArray: array of utf8string; bRadio: longbool); overload;
-var
-    I: longint;
-begin
-    // メニューを作成
-    cmMenu := CMENU.Create();
-    cmMenu.CreatePopupMenu();
-    // メニューテキストを設定
-    for I := 0 to nSize - 1 do begin
-        if longbool(Length(MsgArray[I])) then cmMenu.AppendMenu(dwBase + I, MsgArray[I], bRadio)
-        else cmMenu.AppendSeparator();
-    end;
-end;
-
-procedure SetMenuTextAndTip(var cmMenu: CMENU; nSize: longint; dwBase: longint; PerIndex: array of longword; TipIndex: array of longword); overload;
-var
-    I: longint;
-begin
-    // メニューを作成
-    cmMenu := CMENU.Create();
-    cmMenu.CreatePopupMenu();
-    // メニューテキストを設定
-    for I := 0 to nSize - 1 do begin
-        if longbool(PerIndex[I]) then begin
-            sBuffer := Concat('&', IntToStr(STR_MENU_SETUP_PER_INTEGER[PerIndex[I]]), STR_MENU_SETUP_PERCENT[dwLanguage]);
-            if longbool(TipIndex[I]) then sBuffer := Concat(sBuffer, #9, STR_MENU_SETUP_TIP[dwLanguage][TipIndex[I]]);
-            cmMenu.AppendMenu(dwBase + I, sBuffer, true);
-        end else begin
-            cmMenu.AppendSeparator();
-        end;
-    end;
-end;
 
 function Eof(): longbool;
 begin
@@ -7687,7 +7879,7 @@ begin
         if dwBuffer < 32 then break;
     end;
     // 行が検出できない場合は空文字を返却
-    if not longbool(K) then begin
+    if K = 0 then begin
         result := '';
         exit;
     end;
@@ -7720,33 +7912,28 @@ end;
 
 function ToBool(dwValue: longword): longbool;
 begin
-{$IFDEF FREEPASCAL}
-    // NOTE: Free Pascal の場合、longword を longbool にキャストしても、
-    // 内部的には -1 or 0 ではなく dwValue の値をそのまま使用するため、
-    // dwValue = 1 のとき、longbool(dwValue) and longbool(2) が false 扱いになる
-    // 確実に -1 or 0 に変換することで、上記判定が正しく true 扱いになる
-    if longbool(dwValue) then result := true else result := false;
-{$ELSE}
-    // NOTE: Boland Delphi の場合、longbool にキャストすると、内部的には必ず -1 or 0 になる
-    // ただし、ほとんどの場合無用な変換であるため、若干パフォーマンスが悪化する
-    result := longbool(dwValue);
-{$ENDIF}
+    result := dwValue <> 0;
 end;
 
 function AppInitialize(): longword;
-var
-    hSNESAPU: longword;
 
-function GetProcAddress(method: pchar): pointer;
+function GetSNESAPUProcAddress(method: pchar): pointer;
 begin
-    result := API_GetProcAddress(hSNESAPU, method);
-    if not longbool(result) then I := 2;
+    result := API_GetProcAddress(Apu.hSNESAPU, method);
+    if result = NULLPOINTER then I := 2;
+end;
+
+function GetWinmmProcAddress(method: pchar): pointer;
+begin
+    result := API_GetProcAddress(Winmm.hWinmm, method);
+    if result = NULLPOINTER then I := 2;
 end;
 
 begin
     // 初期化
     result := 0;
-    hSNESAPU := NULL;
+    Apu.hSNESAPU := NULL;
+    Winmm.hWinmm := NULL;
     // カレントパスを記録
     Status.sCurrentPath := sChPath;
     Status.sOpenPath := sChPath;
@@ -7774,6 +7961,7 @@ begin
     Status.dwInfo := NULL;
     Status.dwRedrawInfo := REDRAW_OFF;
     Status.dwMenuFlags := 0;
+    Status.dwMediaKey := 0;
     Status.dwOpenFilterIndex := DIALOG_OPEN_DEFAULT;
     Status.dwSaveFilterIndex := DIALOG_SAVE_DEFAULT;
     Status.DblClickPoint.x := 0;
@@ -7818,6 +8006,7 @@ begin
     dwLeft := 100;
     Option.dwListHeight := 127;
     Option.dwListMax := 5000;
+    Option.bMediaKey := false;
     Option.dwMute := 0;
     Option.dwNextTime := 5000;
     Option.dwNoise := 0;
@@ -7889,6 +8078,7 @@ begin
             if sBuffer = BUFFER_LEFT____ then dwLeft := GetINIValue(dwLeft);
             if sBuffer = BUFFER_LISTHGT_ then Option.dwListHeight := GetINIValue(Option.dwListHeight);
             if sBuffer = BUFFER_LISTMAX_ then Option.dwListMax := GetINIValue(Option.dwListMax);
+            if sBuffer = BUFFER_MEDIAKEY then Option.bMediaKey := ToBool(GetINIValue(longint(Option.bMediaKey)));
             if sBuffer = BUFFER_MUTE____ then Option.dwMute := GetINIValue(Option.dwMute);
             if sBuffer = BUFFER_NEXTLENG then Option.dwNextTime := GetINIValue(Option.dwNextTime);
             if sBuffer = BUFFER_NOISE___ then Option.dwNoise := GetINIValue(Option.dwNoise);
@@ -7946,7 +8136,7 @@ begin
     // 設定値を調整 (CHANNEL)
     if not ((Option.dwChannel = 1) or (Option.dwChannel = 2)) then Option.dwChannel := 2;
     // 設定値を調整 (EARSAFE, OPTION)
-    if longbool(Option.dwOption and OPTION_NOEARSAFE) then Option.bEarSafe := false;
+    if (Option.dwOption and OPTION_NOEARSAFE) <> 0 then Option.bEarSafe := false;
 {$IFDEF FREEPASCAL}
     Option.dwOption := Option.dwOption and (OPTION_NOEARSAFE or OPTION_FLOATOUT xor -1);
 {$ELSE}
@@ -7954,8 +8144,8 @@ begin
 {$ENDIF}
     // 設定値を調整 (LANGUAGE)
     if Option.dwLanguage > LANGUAGE_NUM then Option.dwLanguage := 0;
-    if longbool(Option.dwLanguage) then dwLanguage := Option.dwLanguage - 1
-    else if API_GetUserDefaultLCID() and $FFFF = $0411 then dwLanguage := 0
+    if Option.dwLanguage <> 0 then dwLanguage := Option.dwLanguage - 1
+    else if (API_GetUserDefaultLCID() and $FFFF) = $0411 then dwLanguage := 0
     else dwLanguage := 1;
     Status.dwLanguage := dwLanguage;
     // 設定値を調整 (PLAYTIME)
@@ -7971,64 +8161,64 @@ begin
     if Option.dwVolumeColor > COLOR_NUM then Option.dwVolumeColor := 0;
 {$IFNDEF TRY700A}{$IFNDEF TRY700W}{$IFDEF SIGNATURE}
     // SPCPLAY.EXE の破損を確認
-    if not longbool(result) then result := CheckImageHash(sEXEPath, 10);
+    if result = 0 then result := CheckImageHash(sEXEPath, 10);
     // SNESAPU.DLL の破損を確認
-    if not longbool(result) then result := CheckImageHash(SNESAPU_FILE, 20);
+    if result = 0 then result := CheckImageHash(SNESAPU_FILE, 20);
 {$ENDIF}{$ENDIF}{$ENDIF}
     // ファイルが正常の場合
     K := 0;
-    if not longbool(result) then begin
+    if result = 0 then begin
         // SNESAPU.DLL をロード
         sData := Concat(sChPath, SNESAPU_FILE);
-        hSNESAPU := API_LoadLibraryEx(StrToPtr(sData), NULL, LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
-        if longbool(hSNESAPU) then begin
+        Apu.hSNESAPU := API_LoadLibraryEx(StrToPtr(sData), NULL, LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
+        if Apu.hSNESAPU <> NULL then begin
             I := 0;
-            @Apu.EmuAPU := GetProcAddress(pchar('EmuAPU'));
-            @Apu.GetAPUData := GetProcAddress(pchar('GetAPUData'));
-            @Apu.GetScript700Data := GetProcAddress(pchar('GetScript700Data'));
-            @Apu.GetSPCRegs := GetProcAddress(pchar('GetSPCRegs'));
-            @Apu.InPort := GetProcAddress(pchar('InPort'));
-            @Apu.LoadSPCFile := GetProcAddress(pchar('LoadSPCFile'));
-            @Apu.ResetAPU := GetProcAddress(pchar('ResetAPU'));
-            @Apu.SeekAPU := GetProcAddress(pchar('SeekAPU'));
-            @Apu.SetAPULength := GetProcAddress(pchar('SetAPULength'));
-            @Apu.SetAPUOption := GetProcAddress(pchar('SetAPUOpt'));
-            @Apu.SetAPURAM := GetProcAddress(pchar('SetAPURAM'));
-            @Apu.SetAPUSpeed := GetProcAddress(pchar('SetAPUSmpClk'));
-            @Apu.SetDSPAmp := GetProcAddress(pchar('SetDSPAmp'));
-            @Apu.SetDSPFeedback := GetProcAddress(pchar('SetDSPEFBCT'));
-            @Apu.SetDSPPitch := GetProcAddress(pchar('SetDSPPitch'));
-            @Apu.SetDSPReg := GetProcAddress(pchar('SetDSPReg'));
-            @Apu.SetDSPStereo := GetProcAddress(pchar('SetDSPStereo'));
-            @Apu.SetScript700 := GetProcAddress(pchar('SetScript700'));
-            @Apu.SetScript700Data := GetProcAddress(pchar('SetScript700Data'));
-            @Apu.SetSPCDbg := GetProcAddress(pchar('SetSPCDbg'));
-            @Apu.SNESAPUCallback := GetProcAddress(pchar('SNESAPUCallback'));
-            @Apu.SNESAPUInfo := GetProcAddress(pchar('SNESAPUInfo'));
+            @Apu.EmuAPU := GetSNESAPUProcAddress(pchar('EmuAPU'));
+            @Apu.GetAPUData := GetSNESAPUProcAddress(pchar('GetAPUData'));
+            @Apu.GetScript700Data := GetSNESAPUProcAddress(pchar('GetScript700Data'));
+            @Apu.GetSPCRegs := GetSNESAPUProcAddress(pchar('GetSPCRegs'));
+            @Apu.InPort := GetSNESAPUProcAddress(pchar('InPort'));
+            @Apu.LoadSPCFile := GetSNESAPUProcAddress(pchar('LoadSPCFile'));
+            @Apu.ResetAPU := GetSNESAPUProcAddress(pchar('ResetAPU'));
+            @Apu.SeekAPU := GetSNESAPUProcAddress(pchar('SeekAPU'));
+            @Apu.SetAPULength := GetSNESAPUProcAddress(pchar('SetAPULength'));
+            @Apu.SetAPUOption := GetSNESAPUProcAddress(pchar('SetAPUOpt'));
+            @Apu.SetAPURAM := GetSNESAPUProcAddress(pchar('SetAPURAM'));
+            @Apu.SetAPUSpeed := GetSNESAPUProcAddress(pchar('SetAPUSmpClk'));
+            @Apu.SetDSPAmp := GetSNESAPUProcAddress(pchar('SetDSPAmp'));
+            @Apu.SetDSPFeedback := GetSNESAPUProcAddress(pchar('SetDSPEFBCT'));
+            @Apu.SetDSPPitch := GetSNESAPUProcAddress(pchar('SetDSPPitch'));
+            @Apu.SetDSPReg := GetSNESAPUProcAddress(pchar('SetDSPReg'));
+            @Apu.SetDSPStereo := GetSNESAPUProcAddress(pchar('SetDSPStereo'));
+            @Apu.SetScript700 := GetSNESAPUProcAddress(pchar('SetScript700'));
+            @Apu.SetScript700Data := GetSNESAPUProcAddress(pchar('SetScript700Data'));
+            @Apu.SetSPCDbg := GetSNESAPUProcAddress(pchar('SetSPCDbg'));
+            @Apu.SNESAPUCallback := GetSNESAPUProcAddress(pchar('SNESAPUCallback'));
+            @Apu.SNESAPUInfo := GetSNESAPUProcAddress(pchar('SNESAPUInfo'));
 {$IFDEF TIMERTRICK}
-            @Apu.SetTimerTrick := GetProcAddress(pchar('SetTimerTrick'));
+            @Apu.SetTimerTrick := GetSNESAPUProcAddress(pchar('SetTimerTrick'));
 {$ENDIF}
 {$IFDEF TRY700A}
-            @Apu.Try700 := GetProcAddress(pchar('try700'));
+            @Apu.Try700 := GetSNESAPUProcAddress(pchar('try700'));
 {$ENDIF}
 {$IFDEF TRY700W}
-            @Apu.Try700 := GetProcAddress(pchar('try700'));
+            @Apu.Try700 := GetSNESAPUProcAddress(pchar('try700'));
 {$ENDIF}
 {$IFDEF TRANSMITSPCLPT}
-            @Apu.TransmitSPC := GetProcAddress(pchar('TransmitSPC'));
-            @Apu.TransmitSPCEx := GetProcAddress(pchar('TransmitSPCEx'));
-            @Apu.StopTransmitSPC := GetProcAddress(pchar('StopTransmitSPC'));
-            @Apu.WriteIO := GetProcAddress(pchar('WriteIO'));
+            @Apu.TransmitSPC := GetSNESAPUProcAddress(pchar('TransmitSPC'));
+            @Apu.TransmitSPCEx := GetSNESAPUProcAddress(pchar('TransmitSPCEx'));
+            @Apu.StopTransmitSPC := GetSNESAPUProcAddress(pchar('StopTransmitSPC'));
+            @Apu.WriteIO := GetSNESAPUProcAddress(pchar('WriteIO'));
 {$ENDIF}
 {$IFDEF CONTEXT}
-            @Apu.GetSNESAPUContextSize := GetProcAddress(pchar('GetSNESAPUContextSize'));
-            @Apu.GetSNESAPUContext := GetProcAddress(pchar('GetSNESAPUContext'));
-            @Apu.SetSNESAPUContext := GetProcAddress(pchar('SetSNESAPUContext'));
+            @Apu.GetSNESAPUContextSize := GetSNESAPUProcAddress(pchar('GetSNESAPUContextSize'));
+            @Apu.GetSNESAPUContext := GetSNESAPUProcAddress(pchar('GetSNESAPUContext'));
+            @Apu.SetSNESAPUContext := GetSNESAPUProcAddress(pchar('SetSNESAPUContext'));
 {$ENDIF}
 {$IFDEF SPCDEBUG}
-            @Apu.SetDSPDbg := GetProcAddress(pchar('SetDSPDbg'));
+            @Apu.SetDSPDbg := GetSNESAPUProcAddress(pchar('SetDSPDbg'));
 {$ENDIF}
-            if longbool(I) then begin
+            if I <> 0 then begin
                 K := SNESAPU_VERSION; // 後続のバージョンチェックでエラー番号を変えないためのダミー
                 result := 2;
             end else begin
@@ -8041,19 +8231,49 @@ begin
         end else result := 1;
     end;
     // SNESAPU.DLL の情報を取得
-    if not longbool(result) then begin
+    if result = 0 then begin
         Apu.GetAPUData(@Apu.Ram, @Apu.XRam, @Apu.SPCOutPort, @Apu.T64Count, @Apu.DspReg, @Apu.Voices, @Apu.VolumeMaxLeft, @Apu.VolumeMaxRight);
-        if longbool((longword(Apu.Ram) and $FFFF) or ((longword(Apu.DspReg) or longword(Apu.Voices)) and $FF)) then result := 4;
+        if ((nativeword(Apu.Ram) and $FFFF) or ((nativeword(Apu.DspReg) or nativeword(Apu.Voices)) and $FF)) <> 0 then result := 4;
     end;
-    // SNESAPU.DLL の読み込みに失敗した場合
-    if longbool(result) then begin
+    // WINMM.DLL をロード
+    if result = 0 then begin
+        Winmm.hWinmm := API_LoadLibraryEx(StrToPtr('winmm.dll'), NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if Winmm.hWinmm <> NULL then begin
+            I := 0;
+            @Winmm.waveOutClose := GetWinmmProcAddress(pchar('waveOutClose'));
+            @Winmm.waveOutGetDevCaps := GetWinmmProcAddress(pchar('waveOutGetDevCapsW'));
+            @Winmm.waveOutGetNumDevs := GetWinmmProcAddress(pchar('waveOutGetNumDevs'));
+            @Winmm.waveOutOpen := GetWinmmProcAddress(pchar('waveOutOpen'));
+            @Winmm.waveOutPause := GetWinmmProcAddress(pchar('waveOutPause'));
+            @Winmm.waveOutPrepareHeader := GetWinmmProcAddress(pchar('waveOutPrepareHeader'));
+            @Winmm.waveOutReset := GetWinmmProcAddress(pchar('waveOutReset'));
+            @Winmm.waveOutRestart := GetWinmmProcAddress(pchar('waveOutRestart'));
+            @Winmm.waveOutUnprepareHeader := GetWinmmProcAddress(pchar('waveOutUnprepareHeader'));
+            @Winmm.waveOutWrite := GetWinmmProcAddress(pchar('waveOutWrite'));
+            if I <> 0 then result := 31;
+        end else result := 30;
+    end;
+    // DLL の読み込みに失敗した場合
+    if result <> 0 then begin
         // SNESAPU.DLL を解放
-        if longbool(hSNESAPU) then API_FreeLibrary(hSNESAPU);
+        if Apu.hSNESAPU <> NULL then API_FreeLibrary(Apu.hSNESAPU);
+        // WINMM.DLL を解放
+        if Winmm.hWinmm <> NULL then API_FreeLibrary(Winmm.hWinmm);
         // 初期化
-        hSNESAPU := NULL;
+        Apu.hSNESAPU := NULL;
+        Winmm.hWinmm := NULL;
     end;
-    // SNESAPU.DLL ハンドルを設定
-    Apu.hSNESAPU := hSNESAPU;
+{$IFNDEF NOSMTC}
+    // SMTC を初期化
+    Smtc.hCombase := NULL;
+    Smtc.ISmtc := NULLPOINTER;
+    Smtc.qwToken := 0;
+    Smtc.dwStatus := SMTC_STATUS_CLOSED;
+    Smtc.bUnsupported := false;
+    Smtc.dwMediaKeyGroup := 0;
+    Smtc.dwMediaKeyTick := 0;
+    Smtc.bMediaKeySMTC := false;
+{$ENDIF}
     // KSDATAFORMAT_SUBTYPE_IEEE_FLOAT : 00000003-0000-0010-8000-00AA00389B71
     KSDATAFORMAT_SUBTYPE_IEEE_FLOAT.DataX[0] := $00000003;
     KSDATAFORMAT_SUBTYPE_IEEE_FLOAT.DataX[1] := $00100000;
@@ -8064,6 +8284,7 @@ begin
     KSDATAFORMAT_SUBTYPE_PCM.DataX[1] := $00100000;
     KSDATAFORMAT_SUBTYPE_PCM.DataX[2] := $AA000080;
     KSDATAFORMAT_SUBTYPE_PCM.DataX[3] := $719B3800;
+{$IFNDEF NOOLEDROP}
     // IID_IDropSource : 00000121-0000-0000-C000-000000000046
     IID_IDropSource.DataX[0] := $00000121;
     IID_IDropSource.DataX[1] := $00000000;
@@ -8074,6 +8295,7 @@ begin
     IID_IDataObject.DataX[1] := $00000000;
     IID_IDataObject.DataX[2] := $000000C0;
     IID_IDataObject.DataX[3] := $46000000;
+{$ENDIF}
     // IID_IUnknown : 00000000-0000-0000-C000-000000000046
     IID_IUnknown.DataX[0] := $00000000;
     IID_IUnknown.DataX[1] := $00000000;
@@ -8084,18 +8306,6 @@ begin
     GUID_CONSOLE_DISPLAY_STATE.DataX[1] := $47A0704A;
     GUID_CONSOLE_DISPLAY_STATE.DataX[2] := $8DC2248F;
     GUID_CONSOLE_DISPLAY_STATE.DataX[3] := $47DA6F93;
-{$IFDEF ITASKBARLIST3}
-    // CLSID_TaskbarList : 56FDF344-FD6D-11D0-958A-006097C9A090
-    CLSID_TaskbarList.DataX[0] := $56FDF344;
-    CLSID_TaskbarList.DataX[1] := $11D0FD6D;
-    CLSID_TaskbarList.DataX[2] := $60008A95;
-    CLSID_TaskbarList.DataX[3] := $90A0C997;
-    // IID_ITaskbarList3 : EA1AFB91-9A28-4B86-90E9-9E9F8A5EEFAF
-    IID_ITaskbarList3.DataX[0] := $EA1AFB91;
-    IID_ITaskbarList3.DataX[1] := $4B869A28;
-    IID_ITaskbarList3.DataX[2] := $9F9EE990;
-    IID_ITaskbarList3.DataX[3] := $AFEF5E8A;
-{$ENDIF}
 {$IFDEF COMNOEXCEPTION}
     // CLSID_GlobalOptions : 0000034B-0000-0000-C000-000000000046
     CLSID_GlobalOptions.DataX[0] := $0000034B;
@@ -8108,38 +8318,117 @@ begin
     IID_IGlobalOptions.DataX[2] := $000000C0;
     IID_IGlobalOptions.DataX[3] := $46000000;
 {$ENDIF}
+{$IFNDEF NOSMTC}
+    // IID_IAgileObject : 94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90
+    IID_IAgileObject.DataX[0] := $94EA2B94;
+    IID_IAgileObject.DataX[1] := $49E0E9CC;
+    IID_IAgileObject.DataX[2] := $64EEFFC0;
+    IID_IAgileObject.DataX[3] := $905B8FCA;
+    // IID_ISystemMediaTransportControls : 99FA3FF4-1742-42A6-902E-087D41F965EC
+    IID_ISMTC.DataX[0] := $99FA3FF4;
+    IID_ISMTC.DataX[1] := $42A61742;
+    IID_ISMTC.DataX[2] := $7D082E90;
+    IID_ISMTC.DataX[3] := $EC65F941;
+    // IID_ISystemMediaTransportControlsInterop : DDB0472D-C911-4A1F-86D9-DC3D71A95F5A
+    IID_ISMTCInterop.DataX[0] := $DDB0472D;
+    IID_ISMTCInterop.DataX[1] := $4A1FC911;
+    IID_ISMTCInterop.DataX[2] := $3DDCD986;
+    IID_ISMTCInterop.DataX[3] := $5A5FA971;
+    // IID_TypedEventHandler<SystemMediaTransportControls, ButtonPressedEventArgs> : 0557E996-7B23-5BAE-AA81-EA0D671143A4
+    IID_SMTCButtonPressedHandler.DataX[0] := $0557E996;
+    IID_SMTCButtonPressedHandler.DataX[1] := $5BAE7B23;
+    IID_SMTCButtonPressedHandler.DataX[2] := $0DEA81AA;
+    IID_SMTCButtonPressedHandler.DataX[3] := $A4431167;
+    // SMTC ボタン通知インターフェイスを初期化
+    SMTCButtonPressedHandlerVtbl.COMSMTCButtonPressedHandlerQueryInterface := @_SMTCButtonPressedQueryInterface;
+    SMTCButtonPressedHandlerVtbl.COMSMTCButtonPressedHandlerAddRef := @_SMTCButtonPressedAddRef;
+    SMTCButtonPressedHandlerVtbl.COMSMTCButtonPressedHandlerRelease := @_SMTCButtonPressedRelease;
+    SMTCButtonPressedHandlerVtbl.COMSMTCButtonPressedHandlerInvoke := @_SMTCButtonPressedInvoke;
+    SMTCButtonPressedHandler.lpVtbl := @SMTCButtonPressedHandlerVtbl;
+    SMTCButtonPressedHandler.dwRefCnt := 1;
+    SMTCButtonPressedHandler.hWnd := NULL;
+{$ENDIF}
+end;
+
+procedure SetMenuTextAndTip(var cmMenu: CMENU; nSize: longint; dwBase: longint; MsgArray: array of utf8string; bRadio: longbool); overload;
+var
+    I: longint;
+begin
+    // メニューを作成
+    cmMenu := CMENU.Create();
+    cmMenu.CreatePopupMenu();
+    // メニューテキストを設定
+    for I := 0 to nSize - 1 do begin
+        if Length(MsgArray[I]) <> 0 then cmMenu.AppendMenu(dwBase + I, MsgArray[I], bRadio)
+        else cmMenu.AppendSeparator();
+    end;
+end;
+
+procedure SetMenuTextAndTip(var cmMenu: CMENU; nSize: longint; dwBase: longint; PerIndex: array of longword; TipIndex: array of longword); overload;
+var
+    I: longint;
+begin
+    // メニューを作成
+    cmMenu := CMENU.Create();
+    cmMenu.CreatePopupMenu();
+    // メニューテキストを設定
+    for I := 0 to nSize - 1 do begin
+        if PerIndex[I] <> 0 then begin
+            sBuffer := Concat('&', IntToStr(STR_MENU_SETUP_PER_INTEGER[PerIndex[I]]), STR_MENU_SETUP_PERCENT[dwLanguage]);
+            if TipIndex[I] <> 0 then sBuffer := Concat(sBuffer, #9, STR_MENU_SETUP_TIP[dwLanguage][TipIndex[I]]);
+            cmMenu.AppendMenu(dwBase + I, sBuffer, true);
+        end else begin
+            cmMenu.AppendSeparator();
+        end;
+    end;
+end;
+
+function ScalableWindowBox(nLeft: longint; nTop: longint; nWidth: longint; nHeight: longint): TBOX;
+begin
+    if Status.dwScale = 2 then begin
+        Box.left := nLeft;
+        Box.top := nTop;
+        Box.width := nWidth;
+        Box.height := nHeight;
+    end else begin
+        Box.left := (nLeft * Status.dwScale) shr 1;
+        Box.top := (nTop * Status.dwScale) shr 1;
+        Box.width := (nWidth * Status.dwScale) shr 1;
+        Box.height := (nHeight * Status.dwScale) shr 1;
+    end;
+    result := Box;
 end;
 
 procedure SetDarkMode22H2();
 begin
     // DWMAPI.DLL をロード
-    dwBuffer := API_LoadLibraryEx(StrToPtr('dwmapi.dll'), NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if longbool(dwBuffer) then begin
+    hDLL := API_LoadLibraryEx(StrToPtr('dwmapi.dll'), NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if hDLL <> NULL then begin
         // タイトルバーのダークモードを有効化 (for Windows Vista 以降)
-        @API_DwmSetWindowAttribute := API_GetProcAddress(dwBuffer, pchar('DwmSetWindowAttribute'));
+        @API_DwmSetWindowAttribute := API_GetProcAddress(hDLL, pchar('DwmSetWindowAttribute'));
         I := -1; // TRUE: ダークモード
-        if longbool(@API_DwmSetWindowAttribute) then API_DwmSetWindowAttribute(hWndApp, 20 {DWMWA_USE_IMMERSIVE_DARK_MODE}, @I, 4);
+        if @API_DwmSetWindowAttribute <> NULLPOINTER then API_DwmSetWindowAttribute(hWndApp, 20 {DWMWA_USE_IMMERSIVE_DARK_MODE}, @I, 4);
         // DLL を解放
-        API_FreeLibrary(dwBuffer);
+        API_FreeLibrary(hDLL);
     end;
     // UXTHEME.DLL をロード
-    dwBuffer := API_LoadLibraryEx(StrToPtr('uxtheme.dll'), NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if longbool(dwBuffer) then begin
+    hDLL := API_LoadLibraryEx(StrToPtr('uxtheme.dll'), NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if hDLL <> NULL then begin
         // ウィンドウとメニューのダークモードを有効化 (for Windows 10 22H2 以降)
-        @API_SetPreferredAppMode := API_GetProcAddress(dwBuffer, pointer(longword(135)));
-        if longbool(@API_SetPreferredAppMode) then begin
+        @API_SetPreferredAppMode := API_GetProcAddress(hDLL, pointer(nativeword(135)));
+        if @API_SetPreferredAppMode <> NULLPOINTER then begin
             API_SetPreferredAppMode(0); // 一度デフォルトモードに戻す
             API_SetPreferredAppMode(2); // ダークモード
         end;
         // メニューテーマを更新 (for Windows 10 22H2 以降)
-        @API_FlushMenuThemes := API_GetProcAddress(dwBuffer, pointer(longword(136)));
-        if longbool(@API_FlushMenuThemes) then API_FlushMenuThemes();
+        @API_FlushMenuThemes := API_GetProcAddress(hDLL, pointer(nativeword(136)));
+        if @API_FlushMenuThemes <> NULLPOINTER then API_FlushMenuThemes();
         // プレイリストのダークモードを有効化 (for Windows Vista 以降)
-        @API_SetWindowTheme := API_GetProcAddress(dwBuffer, pchar('SetWindowTheme'));
+        @API_SetWindowTheme := API_GetProcAddress(hDLL, pchar('SetWindowTheme'));
         wsData := 'DarkMode_Explorer';
-        if longbool(@API_SetWindowTheme) then API_SetWindowTheme(cwPlayList.hWnd, pwidechar(wsData), NULLPOINTER);
+        if @API_SetWindowTheme <> NULLPOINTER then API_SetWindowTheme(cwPlayList.hWnd, pwidechar(wsData), NULLPOINTER);
         // DLL を解放
-        API_FreeLibrary(dwBuffer);
+        API_FreeLibrary(hDLL);
     end;
 end;
 
@@ -8204,7 +8493,7 @@ begin
     sCmdLine := GetParameter(I, J, true);
     // EXE ファイル名を取得
     dwBuffer := GetPosSeparator(sEXEPath);
-    if longbool(dwBuffer) then sEXEPath := Copy(sEXEPath, dwBuffer + 1, Length(sEXEPath));
+    if dwBuffer <> 0 then sEXEPath := Copy(sEXEPath, dwBuffer + 1, Length(sEXEPath));
     if (Length(sEXEPath) < 5) or (sEXEPath[Length(sEXEPath) - 3] <> '.') then sEXEPath := Concat(sEXEPath, '.exe');
     // バッファを確保
     GetMem(lpBuffer, BUFFER_SIZE_PATH);
@@ -8218,14 +8507,14 @@ begin
     // ウィンドウを検索
     hWndApp := API_FindWindowEx(NULL, NULL, StrToPtr(sClassName), NULLPOINTER);
     // ウィンドウが見つかった場合
-    if longbool(hWndApp) then begin
+    if hWndApp <> NULL then begin
         // ウィンドウを登録
         cwWindowMain := CWINDOW.Create();
         cwWindowMain.hWnd := hWndApp;
         // コマンドラインを処理
-        if not longbool(Length(sCmdLine)) then begin
+        if Length(sCmdLine) = 0 then begin
             // 通常サイズに変更
-            if longbool(cwWindowMain.GetWindowStyle() and WS_MINIMIZE) then cwWindowMain.SetWindowShowStyle(SW_SHOWNORMAL);
+            if (cwWindowMain.GetWindowStyle() and WS_MINIMIZE) <> 0 then cwWindowMain.SetWindowShowStyle(SW_SHOWNORMAL);
             // ウィンドウを前面に移動
             API_SetForegroundWindow(hWndApp);
         end else begin
@@ -8235,7 +8524,7 @@ begin
             // ウィンドウを検索
             hWndApp := API_FindWindowEx(hWndApp, NULL, StrToPtr(ITEM_STATIC), StrToPtr(FILE_DEFAULT));
             // ウィンドウが見つかった場合
-            if longbool(hWndApp) then begin
+            if hWndApp <> NULL then begin
                 // チェックサムを取得
                 API_MapFileAndCheckSum(StrToPtr(Concat(sChPath, sEXEPath)), @dwBuffer, @Status.dwCheckSum);
                 // バッファを確保
@@ -8291,7 +8580,9 @@ begin
         // バッファを解放
         FreeMem(lpBuffer, BUFFER_SIZE_PATH);
         // SNESAPU.DLL を解放
-        if longbool(Apu.hSNESAPU) then API_FreeLibrary(Apu.hSNESAPU);
+        if Apu.hSNESAPU <> NULL then API_FreeLibrary(Apu.hSNESAPU);
+        // WINMM.DLL を解放
+        if Winmm.hWinmm <> NULL then API_FreeLibrary(Winmm.hWinmm);
         // ウィンドウを削除
         cwWindowMain.DeleteWindow();
         cwWindowMain.Free();
@@ -8314,7 +8605,7 @@ begin
     // バッファを確保
     GetMem(lpBuffer, BUFFER_SIZE_PATH);
     // コマンドラインをフルパスに変換
-    if longbool(Length(sCmdLine)) then GetFullPathCmdLine();
+    if Length(sCmdLine) <> 0 then GetFullPathCmdLine();
     // アプリケーションを初期化
     K := 0;          // K に SNESAPU のバージョンが格納される
     dwTop := 0;      // 設定ファイルから読み取り
@@ -8323,8 +8614,8 @@ begin
     result := AppInitialize();
     // バッファを解放
     FreeMem(lpBuffer, BUFFER_SIZE_PATH);
-    // SNESAPU.DLL の読み込みに失敗した場合
-    if longbool(result) then begin
+    // DLL の読み込みに失敗した場合
+    if result <> 0 then begin
         // メッセージを表示
         ShowErrMsg(100 + result);
         // ウィンドウを削除
@@ -8336,13 +8627,14 @@ begin
 {$IFDEF SPCBPMTEST}
     // SPC_BPM.DLL をロード
     sData := Concat(sChPath, SPC_BPM_FILE);
-    dwBuffer := API_LoadLibraryEx(StrToPtr(sData), NULL, LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
-    Apu.hSPCBPM := dwBuffer;
-    if longbool(dwBuffer) then begin
-        @Apu.BPMInitialize := API_GetProcAddress(dwBuffer, pchar('Initialize'));
-        @Apu.BPMStart := API_GetProcAddress(dwBuffer, pchar('Start'));
-        @Apu.BPMStop := API_GetProcAddress(dwBuffer, pchar('Stop'));
-        @Apu.BPMGetBPM := API_GetProcAddress(dwBuffer, pchar('GetBPM'));
+    hDLL := API_LoadLibraryEx(StrToPtr(sData), NULL, LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
+    Apu.hSPCBPM := hDLL;
+    // API を検索
+    if hDLL <> NULL then begin
+        @Apu.BPMInitialize := API_GetProcAddress(hDLL, pchar('Initialize'));
+        @Apu.BPMStart := API_GetProcAddress(hDLL, pchar('Start'));
+        @Apu.BPMStop := API_GetProcAddress(hDLL, pchar('Stop'));
+        @Apu.BPMGetBPM := API_GetProcAddress(hDLL, pchar('GetBPM'));
     end;
     // SPC_BPM.DLL を初期化
     Apu.BPMInitialize(Apu.hSNESAPU);
@@ -8350,29 +8642,28 @@ begin
     Status.hPowerNotify := NULL;
     Status.hSuspendNotify := NULL;
     // USER32.DLL をロード
-    dwBuffer := API_LoadLibraryEx(StrToPtr('user32.dll'), NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if longbool(dwBuffer) then begin
+    hDLL := API_LoadLibraryEx(StrToPtr('user32.dll'), NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if hDLL <> NULL then begin
         // ディスプレイの電源状態イベントを拾えるように設定 (for Windows 8 以降)
-        @API_RegisterPowerSettingNotification := API_GetProcAddress(dwBuffer, pchar('RegisterPowerSettingNotification'));
-        if longbool(@API_RegisterPowerSettingNotification) then begin
+        @API_RegisterPowerSettingNotification := API_GetProcAddress(hDLL, pchar('RegisterPowerSettingNotification'));
+        if @API_RegisterPowerSettingNotification <> NULLPOINTER then begin
             Status.hPowerNotify := API_RegisterPowerSettingNotification(hWndApp, @GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
         end;
         // S0 (省電力) スリープのイベントを拾えるように設定 (for Windows 8 以降)
-        @API_RegisterSuspendResumeNotification := API_GetProcAddress(dwBuffer, pchar('RegisterSuspendResumeNotification'));
-        if longbool(@API_RegisterSuspendResumeNotification) then begin
+        @API_RegisterSuspendResumeNotification := API_GetProcAddress(hDLL, pchar('RegisterSuspendResumeNotification'));
+        if @API_RegisterSuspendResumeNotification <> NULLPOINTER then begin
             Status.hSuspendNotify := API_RegisterSuspendResumeNotification(hWndApp, DEVICE_NOTIFY_WINDOW_HANDLE);
         end;
 {$IFDEF UACDROP}
         // 権限が低いアプリケーションからのドロップを有効に設定 (for Windows Vista 以降)
-        @API_ChangeWindowMessageFilter := API_GetProcAddress(dwBuffer, pchar('ChangeWindowMessageFilter'));
-        if longbool(@API_ChangeWindowMessageFilter) then begin
+        @API_ChangeWindowMessageFilter := API_GetProcAddress(hDLL, pchar('ChangeWindowMessageFilter'));
+        if @API_ChangeWindowMessageFilter <> NULLPOINTER then begin
             API_ChangeWindowMessageFilter(WM_DROPFILES, MSGFLT_ADD);
-            API_ChangeWindowMessageFilter(WM_COPYDATA, MSGFLT_ADD);
             API_ChangeWindowMessageFilter(WM_COPYGLOBALDATA, MSGFLT_ADD);
         end;
 {$ENDIF}
         // DLL を解放
-        API_FreeLibrary(dwBuffer);
+        API_FreeLibrary(hDLL);
     end;
     // システムのバージョン情報を取得
     Status.OsVersionInfo.dwOSVersionInfoSize := SizeOf(TRTLOSVERSIONINFOW);
@@ -8389,12 +8680,6 @@ begin
             IGlobalOptions.lpVtbl.COMIGlobalOptionsSet(IGlobalOptions, COMGLB_EXCEPTION_HANDLING, COMGLB_EXCEPTION_DONOT_HANDLE_FATAL);
         IGlobalOptions.lpVtbl.COMIGlobalOptionsRelease(IGlobalOptions);
     end;
-{$ENDIF}
-{$IFDEF ITASKBARLIST3}
-    // COM インターフェイスを初期化
-    API_CoInitialize(NULLPOINTER);
-    // タスクバーのボタンを制御するインターフェースを読み込み
-    API_CoCreateInstance(@CLSID_TaskbarList, NULLPOINTER, CLSCTX_INPROC_SERVER, @IID_ITaskbarList3, @Status.ITaskbarList3);
 {$ENDIF}
     // バッファを設定
     SetLength(cBuffer, COPY_SIZE_TITLE);
@@ -8414,7 +8699,9 @@ begin
         // 直接 utf8string() を使用する
         utf8string(cBuffer),
 {$ENDIF}
-        1, GetAnsiSize(@cBuffer[0], COPY_SIZE_TITLE)), CRLF, CRLF, 'DEVELOP-BUILD',
+        1, GetAnsiSize(@cBuffer[0], COPY_SIZE_TITLE)),
+        Copy(#32#42, 1, ord(K <> SNESAPU_VERSION) shl 1), // バージョン不一致マーク
+        CRLF, CRLF, 'DEVELOP-BUILD',
 {$IFDEF TIMERTRICK}
         ' TIMERTRICK',
 {$ENDIF}
@@ -8454,14 +8741,16 @@ begin
 {$IFDEF UACDROP}
         ' UACDROP',
 {$ENDIF}
-{$IFDEF ITASKBARLIST3}
-        ' ITASKBARLIST3',
+{$IFDEF NOOLEDROP}
+        ' NOOLEDROP',
 {$ENDIF}
 {$IFDEF COMNOEXCEPTION}
         ' COMNOEXCEPTION',
 {$ENDIF}
-        '');
-    if K <> SNESAPU_VERSION then sInfo := Concat(sInfo, #32#42); // バージョン不一致マーク
+{$IFDEF NOSMTC}
+        ' NOSMTC',
+{$ENDIF}
+        CRLF, BUILD_MODE);
     // ブラシを作成
     if Option.dwTheme = THEME_DARK then begin
         Status.hBackBrush := API_CreateSolidBrush(COLOR_DARK_BACK);
@@ -8503,7 +8792,7 @@ begin
     cmSetupPitchKey := CMENU.Create();
     cmSetupPitchKey.CreatePopupMenu();
     for I := 0 to MENU_SETUP_PITCH_KEY_SIZE - 1 do cmSetupPitchKey.AppendMenu(MENU_SETUP_PITCH_KEY_BASE + I,
-        Concat(STR_MENU_SETUP_PITCH_PLUS[dwLanguage], IntToStr(MENU_SETUP_PITCH_KEY_SIZE - I)), true);
+        Concat(STR_MENU_SETUP_PITCH_PLUS[dwLanguage], IntToStr(longint(MENU_SETUP_PITCH_KEY_SIZE - I))), true);
     cmSetupPitchKey.AppendMenu(MENU_SETUP_PITCH_KEY_BASE + MENU_SETUP_PITCH_KEY_SIZE, STR_MENU_SETUP_PITCH_ZERO, true);
     for I := 0 to MENU_SETUP_PITCH_KEY_SIZE - 1 do cmSetupPitchKey.AppendMenu(MENU_SETUP_PITCH_KEY_BASE + MENU_SETUP_PITCH_KEY_SIZE + I + 1,
         Concat(STR_MENU_SETUP_PITCH_MINUS[dwLanguage], char($31 + I)), true);
@@ -8575,6 +8864,7 @@ begin
     cmSetupOthers.CreatePopupMenu();
     cmSetupOthers.AppendMenu(MENU_SETUP_TOPMOST, STR_MENU_SETUP_TOPMOST[dwLanguage]);
     cmSetupOthers.AppendMenu(MENU_SETUP_NOSLEEP, STR_MENU_SETUP_NOSLEEP[dwLanguage]);
+    cmSetupOthers.AppendMenu(MENU_SETUP_MEDIAKEY, STR_MENU_SETUP_MEDIAKEY[dwLanguage]);
     // 設定メニューを作成
     cmSetup := CMENU.Create();
     cmSetup.CreatePopupMenu();
@@ -8725,7 +9015,7 @@ begin
     cwStaticMain.CreateItem(hThisInstance, hWndApp, hFontApp, ITEM_STATIC, sInfo, ID_STATIC_MAIN,
         SS_LEFTNOWORDWRAP or SS_NOPREFIX or SS_NOTIFY or WS_VISIBLE, WS_EX_NOPARENTNOTIFY, ScalableWindowBox(5, 2, 287, 96));
     // Static のウィンドウプロシージャを取得
-    Status.lpStaticProc := pointer(API_SetWindowLong(cwStaticMain.hWnd, GWL_WNDPROC, longword(@_StaticProc)));
+    Status.lpStaticProc := pointer(API_SetWindowLong(cwStaticMain.hWnd, GWL_WNDPROC, nativeword(@_StaticProc)));
     // デバイスコンテキストを取得
     Status.hDCWindow := API_GetWindowDC(cwWindowMain.hWnd);
     hDCStatic := API_GetDC(cwStaticMain.hWnd);
@@ -8763,9 +9053,9 @@ begin
     // フォーカスを設定
     SetTabFocus(hWndApp, true);
     // スレッドの準備が完了するまで待機
-    while not longbool(Status.dwThreadStatus) do API_Sleep(16);
+    while Status.dwThreadStatus = 0 do API_Sleep(16);
     // コマンドラインを処理
-    if longbool(Length(sCmdLine)) then begin
+    if Length(sCmdLine) <> 0 then begin
         // ファイルを開く
         dwBuffer := GetFileType(sCmdLine, true, false);
         case dwBuffer of
@@ -8776,6 +9066,8 @@ begin
     // フラグを設定
     Status.dwTitle := Status.dwTitle or TITLE_NORMAL;
     cwWindowMain.SendMessage(WM_SIZE, $FFFFFFFF);
+    // メディアキーを登録
+    SetMediaKey();
 {$IFDEF SPCDEBUG}
     Apu.SetSPCDbg(@_SPCDebug, $11); // SPC_TRACE | SPC_RETURN
     Apu.SetDSPDbg(@_DSPDebug);
@@ -8790,18 +9082,13 @@ end;
 procedure CWINDOWMAIN.DeleteWindow();
 var
     I: longint;
-    dwBuffer: longword;
+    hDLL: nativeword;
     sPath: utf8string;
-    hFile: longword;
+    hFile: nativeword;
     NormalRect: TRECT;
     ScreenRect: TRECT;
-    API_UnregisterPowerSettingNotification: function(handle: longword): longbool; stdcall;
-    API_UnregisterSuspendResumeNotification: function(handle: longword): longbool; stdcall;
-
-function GetBoolToInt(bValue: longbool): utf8string;
-begin
-    if bValue then result := '1' else result := '0';
-end;
+    API_UnregisterPowerSettingNotification: function(handle: nativeword): longbool; stdcall;
+    API_UnregisterSuspendResumeNotification: function(handle: nativeword): longbool; stdcall;
 
 procedure Writeln(S: utf8string); overload;
 begin
@@ -8816,11 +9103,18 @@ begin
     API_WriteFile(hFile, pchar(CRLF), Length(CRLF), @I, NULLPOINTER);
 end;
 
+function GetBoolToInt(bValue: longbool): utf8string;
+begin
+    if bValue then result := '1' else result := '0';
+end;
+
 begin
     // 終了処理済みの場合は終了
     if Status.bWindowDeleted then exit;
     // フラグを設定
     Status.bWindowDeleted := true;
+    // メディアキーを解除
+    SetMediaKey();
     // プロセス優先度を標準に変更
     API_SetPriorityClass(API_GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
     // デバイスを解放
@@ -8888,7 +9182,8 @@ begin
         Writeln(BUFFER_FEEDBACK, IntToStr(Option.dwFeedback));
         Writeln(BUFFER_INFO____, IntToStr(Option.dwInfo));
         Writeln(BUFFER_INTER___, IntToStr(Option.dwInter));
-        Writeln(BUFFER_LEFT____, IntToStr(NormalRect.left + ScreenRect.left));
+        Writeln(BUFFER_LEFT____, IntToStr(longint(NormalRect.left + ScreenRect.left)));
+        Writeln(BUFFER_MEDIAKEY, GetBoolToInt(Option.bMediaKey));
         Writeln(BUFFER_MUTE____, IntToStr(Option.dwMute));
         Writeln(BUFFER_NOISE___, IntToStr(Option.dwNoise));
         Writeln(BUFFER_NOSLEEP_, IntToStr(Option.dwNoSleep));
@@ -8904,7 +9199,7 @@ begin
         Writeln(BUFFER_SEEKTIME, IntToStr(Option.dwSeekTime));
         Writeln(BUFFER_SEPARATE, IntToStr(Option.dwSeparate));
         Writeln(BUFFER_SPEED___, IntToStr(Option.dwSpeedBas));
-        Writeln(BUFFER_TOP_____, IntToStr(NormalRect.top + ScreenRect.top));
+        Writeln(BUFFER_TOP_____, IntToStr(longint(NormalRect.top + ScreenRect.top)));
         Writeln(BUFFER_TOPMOST_, GetBoolToInt(Option.bTopMost));
         Writeln(BUFFER_VERSION_, SPCPLAY_VERSION);
         Writeln(BUFFER_VOLRESET, GetBoolToInt(Option.bVolumeReset));
@@ -8914,18 +9209,20 @@ begin
     // プレイリストファイルを作成
     ListSave(Concat(Status.sCurrentPath, LIST_FILE), true);
     // スレッドが完全に終了するまで待機
-    while longbool(Status.dwThreadStatus) do API_Sleep(16);
+    while Status.dwThreadStatus <> 0 do API_Sleep(16);
     // スレッドを解放
     API_CloseHandle(Status.dwThreadHandle);
     // SNESAPU.DLL を解放
-    if longbool(Apu.hSNESAPU) then API_FreeLibrary(Apu.hSNESAPU);
+    if Apu.hSNESAPU <> NULL then API_FreeLibrary(Apu.hSNESAPU);
+    // WINMM.DLL を解放
+    if Winmm.hWinmm <> NULL then API_FreeLibrary(Winmm.hWinmm);
 {$IFDEF SPCBPMTEST}
     // SPC_BPM.DLL を解放
-    if longbool(Apu.hSPCBPM) then API_FreeLibrary(Apu.hSPCBPM);
+    if Apu.hSPCBPM <> NULL then API_FreeLibrary(Apu.hSPCBPM);
 {$ENDIF}
 {$IFDEF CONTEXT}
     // SNESAPU コンテキストを解放
-    if longbool(Status.lpContext) then FreeMem(Status.lpContext, Status.dwContextSize);
+    if Status.lpContext <> NULLPOINTER then FreeMem(Status.lpContext, Status.dwContextSize);
 {$ENDIF}
     // デバイスコンテキストを解放
     API_DeleteObject(API_SelectObject(Status.hDCVolumeBuffer, Status.hBitmapVolume));
@@ -8934,20 +9231,20 @@ begin
     API_DeleteDC(Status.hDCStringBuffer);
     API_ReleaseDC(cwWindowMain.hWnd, Status.hDCWindow);
     // USER32.DLL をロード
-    dwBuffer := API_LoadLibraryEx(StrToPtr('user32.dll'), NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if longbool(dwBuffer) then begin
+    hDLL := API_LoadLibraryEx(StrToPtr('user32.dll'), NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if hDLL <> NULL then begin
         // ディスプレイの電源状態イベントを解除 (for Windows 8 以降)
-        @API_UnregisterPowerSettingNotification := API_GetProcAddress(dwBuffer, pchar('UnregisterPowerSettingNotification'));
-        if longbool(@API_UnregisterPowerSettingNotification) then begin
-            if longbool(Status.hPowerNotify) then API_UnregisterPowerSettingNotification(Status.hPowerNotify);
+        @API_UnregisterPowerSettingNotification := API_GetProcAddress(hDLL, pchar('UnregisterPowerSettingNotification'));
+        if @API_UnregisterPowerSettingNotification <> NULLPOINTER then begin
+            if Status.hPowerNotify <> NULL then API_UnregisterPowerSettingNotification(Status.hPowerNotify);
         end;
         // S0 (省電力) スリープのイベントを解除 (for Windows 8 以降)
-        @API_UnregisterSuspendResumeNotification := API_GetProcAddress(dwBuffer, pchar('UnregisterSuspendResumeNotification'));
-        if longbool(@API_UnregisterSuspendResumeNotification) then begin
-            if longbool(Status.hSuspendNotify) then API_UnregisterSuspendResumeNotification(Status.hSuspendNotify);
+        @API_UnregisterSuspendResumeNotification := API_GetProcAddress(hDLL, pchar('UnregisterSuspendResumeNotification'));
+        if @API_UnregisterSuspendResumeNotification <> NULLPOINTER then begin
+            if Status.hSuspendNotify <> NULL then API_UnregisterSuspendResumeNotification(Status.hSuspendNotify);
         end;
         // DLL を解放
-        API_FreeLibrary(dwBuffer);
+        API_FreeLibrary(hDLL);
     end;
     // ウィンドウを削除
     cmFile.DeleteMenu();
@@ -9057,30 +9354,31 @@ begin
     cwWindowMain.DeleteWindow();
     cwWindowMain.Free();
     // ブラシを削除
-    if longbool(Status.hBackBrush) then API_DeleteObject(Status.hBackBrush);
-    if longbool(Status.hTextBrush) then API_DeleteObject(Status.hTextBrush);
-    if longbool(Status.hMenuBrush) then API_DeleteObject(Status.hMenuBrush);
-    // OLE を解放
+    if Status.hBackBrush <> NULL then API_DeleteObject(Status.hBackBrush);
+    if Status.hTextBrush <> NULL then API_DeleteObject(Status.hTextBrush);
+    if Status.hMenuBrush <> NULL then API_DeleteObject(Status.hMenuBrush);
+    // OLE を解放 (ウィンドウ解放後)
     if Status.bOleInit then API_OleUninitialize();
-{$IFDEF ITASKBARLIST3}
-    // COM インターフェイスを解放
-    API_CoUninitialize();
+{$IFNDEF NOSMTC}
+    // COMBASE.DLL を解放 (OLE 解放後)
+    if Smtc.hCombase <> NULL then API_FreeLibrary(Smtc.hCombase);
 {$ENDIF}
 end;
 
 // ================================================================================
 // DragFile - ファイルのドラッグ (受け渡し)
 // ================================================================================
-procedure CWINDOWMAIN.DragFile(msg: longword; wParam: longword; lParam: longword);
+procedure CWINDOWMAIN.DragFile(msg: longword; wParam: nativeword; lParam: nativeword);
 var
     x: longint;
     y: longint;
+    Rect: TRECT;
+{$IFNDEF NOOLEDROP}
     dwIndex: longint;
     dwCount: longint;
     lpFile: pointer;
     lpBuffer: pointer;
     sPath: utf8string;
-    Rect: TRECT;
     KeyState: TKEYSTATE;
     IDropSourceVtbl: ^TIDROPSOURCEVTBL;
     IDropSource: ^TIDROPSOURCE;
@@ -9089,6 +9387,7 @@ var
     DropFiles: ^TDROPFILES;
     FormatEtc: TFORMATETC;
     StgMedium: TSTGMEDIUM;
+{$ENDIF}
 begin
     // マウス座標を取得
     x := lParam and $FFFF;
@@ -9122,16 +9421,17 @@ begin
     // マウスカーソル位置を初期化
     Status.DragPoint.x := -1;
     Status.DragPoint.y := -1;
+{$IFNDEF NOOLEDROP}
     // キーボードの状態を取得 (Status.bShiftButton 等では状態を取得不可)
     API_GetKeyboardState(@KeyState);
     // マウスのボタンが押されていない場合は終了
-    if not bytebool((KeyState.k[VK_LBUTTON] or KeyState.k[VK_RBUTTON]) and $80) then exit;
+    if ((KeyState.k[VK_LBUTTON] or KeyState.k[VK_RBUTTON]) and $80) = 0 then exit;
     // マウスの右ボタンが押されている場合は Shift キーを解除
-    if bytebool(KeyState.k[VK_RBUTTON] and $80) then SetChangeFunction(false);
+    if (KeyState.k[VK_RBUTTON] and $80) <> 0 then SetChangeFunction(false);
     // プレイリストのアイテム数を取得
     dwCount := cwPlayList.SendMessage(LB_GETCOUNT, NULL);
     // プレイリストにアイテムが登録されていない場合は終了
-    if not longbool(dwCount) then exit;
+    if dwCount = 0 then exit;
     // 選択されているアイテムを取得
     dwIndex := cwPlayList.SendMessage(LB_GETCURSEL, NULL);
     // バッファサイズを超える場合は終了
@@ -9157,18 +9457,18 @@ begin
         IDataObject := pointer(API_GlobalAlloc(GMEM_FIXED, SizeOf(TIDATAOBJECT)));
         DropFiles := pointer(API_GlobalAlloc(GMEM_FIXED, SizeOf(TDROPFILES) + BUFFER_SIZE_PATH));
         // メモリを確保できない場合はループを抜ける
-        if not longbool(IDropSourceVtbl)
-        or not longbool(IDropSource)
-        or not longbool(IDataObjectVtbl)
-        or not longbool(IDataObject)
-        or not longbool(DropFiles) then break;
+        if (IDropSourceVtbl = NULLPOINTER)
+        or (IDropSource = NULLPOINTER)
+        or (IDataObjectVtbl = NULLPOINTER)
+        or (IDataObject = NULLPOINTER)
+        or (DropFiles = NULLPOINTER) then break;
         // クリップボード情報を取得
         DropFiles.pFiles := SizeOf(TDROPFILES);
         DropFiles.pt.x := x;
         DropFiles.pt.y := y;
         DropFiles.fNC := false;
         DropFiles.fWide := Status.OsVersionInfo.dwPlatformId = VER_PLATFORM_WIN32_NT;
-        lpBuffer := pointer(longword(DropFiles) + SizeOf(TDROPFILES));
+        lpBuffer := pointer(nativeword(DropFiles) + SizeOf(TDROPFILES));
         if DropFiles.fWide then begin
             API_MoveMemory(lpBuffer, lpFile, BUFFER_SIZE_PATH);
         end else begin
@@ -9183,7 +9483,7 @@ begin
         FormatEtc.tymed := TYMED_HGLOBAL;
         // STGMEDIUM 構造体を初期化
         StgMedium.tymed := TYMED_HGLOBAL;
-        StgMedium.handle := longword(DropFiles);
+        StgMedium.handle := nativeword(DropFiles);
         StgMedium.pUnkForRelease := NULLPOINTER;
         // DROPSOURCE 構造体を初期化
         IDropSourceVtbl.OLEIDropSourceQueryInterface := @_OLEIDropSourceQueryInterface;
@@ -9230,12 +9530,13 @@ begin
         IDataObject := NULLPOINTER;
     until true;
     // バッファを解放
-    if longbool(IDropSourceVtbl) then API_GlobalFree(longword(IDropSourceVtbl));
-    if longbool(IDropSource) then API_GlobalFree(longword(IDropSource));
-    if longbool(IDataObjectVtbl) then API_GlobalFree(longword(IDataObjectVtbl));
-    if longbool(IDataObject) then API_GlobalFree(longword(IDataObject));
-    if longbool(DropFiles) then API_GlobalFree(longword(DropFiles));
+    if IDropSourceVtbl <> NULLPOINTER then API_GlobalFree(nativeword(IDropSourceVtbl));
+    if IDropSource <> NULLPOINTER then API_GlobalFree(nativeword(IDropSource));
+    if IDataObjectVtbl <> NULLPOINTER then API_GlobalFree(nativeword(IDataObjectVtbl));
+    if IDataObject <> NULLPOINTER then API_GlobalFree(nativeword(IDataObject));
+    if DropFiles <> NULLPOINTER then API_GlobalFree(nativeword(DropFiles));
     FreeMem(lpFile, BUFFER_SIZE_PATH);
+{$ENDIF}
 end;
 
 // ================================================================================
@@ -9249,7 +9550,7 @@ var
     X: longint;
     Y: longint;
     Z: longint;
-    hDCStatic: longword;
+    hDCStatic: nativeword;
     bRedrawInfo: longbool;
     T64Count: longword;
     Rect: TRECT;
@@ -9260,10 +9561,12 @@ var
     Voices: ^TVOICES;
     Voice: ^TVOICE;
     DspVoice: ^TDSPVOICE;
+    NowChannel: ^TCHANNEL;
+    LastChannel: ^TCHANNEL;
     SPC700Reg: ^TSPC700REG;
     Script700: ^TSCRIPT700;
 
-function DrawInfoBitBlt(nXDest: longint; nYDest: longint; nWidthDest: longint; nHeightDest: longint; hdcSrc: longword; nXSrc: longint; nYSrc: longint
+function DrawInfoBitBlt(nXDest: longint; nYDest: longint; nWidthDest: longint; nHeightDest: longint; hdcSrc: nativeword; nXSrc: longint; nYSrc: longint
     ): longbool;
 begin
     if Status.dwScale = 2 then begin
@@ -9275,7 +9578,7 @@ begin
     end;
 end;
 
-function DrawInfoFillRect(lprc: pointer; hbr: longword): longint;
+function DrawInfoFillRect(lprc: pointer; hbr: nativeword): longint;
 begin
     if Status.dwScale = 2 then begin
         result := API_FillRect(hDCStatic, lprc, hbr);
@@ -9443,16 +9746,16 @@ var
     TmpDspVoice: ^TDSPVOICE;
 begin
     // 探索済みの場合は終了
-    if longbool(Status.dwTuningSize) and (Status.dwTuningSize < $FFFFFF00) then begin
+    if (Status.dwTuningSize <> 0) and (Status.dwTuningSize < $FFFFFF00) then begin
         result := Status.dwTuningSize < $FFFF0000;
         exit;
     end;
     // 初期化
     result := false;
     // 波形チェック
-    if longbool(dwProgress) then begin
+    if dwProgress <> 0 then begin
         // 前回波形チェックでエラーの場合は終了
-        if longbool(Status.dwTuningSize) and (Status.dwTuningSize = $FFFFFFFF) then exit;
+        if (Status.dwTuningSize <> 0) and (Status.dwTuningSize = $FFFFFFFF) then exit;
         // 初期化
         for I := 0 to 7 do cFlags[I] := 0;
     end else begin
@@ -9467,27 +9770,23 @@ begin
             K := 0;
             // 音が出力されている場合はフラグをセット
             TmpVoice := @Voices.Voice[I];
-            if longbool(TmpVoice.VolumeMaxLeft) or longbool(TmpVoice.VolumeMaxRight) then K := K or $1;
+            if (TmpVoice.VolumeMaxLeft <> 0) or (TmpVoice.VolumeMaxRight <> 0) then K := K or $1;
             // ADSR が指定されている場合はフラグをセット
             TmpDspVoice := @DspReg.Voice[I];
-{$IFDEF FREEPASCAL}
-            if not (not longbool(TmpDspVoice.EnvelopeADSR1 and $80) or not (longbool(TmpDspVoice.EnvelopeADSR1) or longbool(TmpDspVoice.EnvelopeADSR2)))
-{$ELSE}
-            if longbool(TmpDspVoice.EnvelopeADSR1 and $80) and (longbool(TmpDspVoice.EnvelopeADSR1) or longbool(TmpDspVoice.EnvelopeADSR2))
-{$ENDIF}
+            if ((TmpDspVoice.EnvelopeADSR1 and $80) <> 0) and ((TmpDspVoice.EnvelopeADSR1 <> 0) or (TmpDspVoice.EnvelopeADSR2 <> 0))
                 then K := K or $2;
             // フラグを保存
             cFlags[I] := K;
             // ADSR が有効な波形番号を記録
             J := longint(TmpDspVoice.SoundSourcePlayBack);
-            if longbool(K and $2) then if dwSource = -1 then dwSource := J else if dwSource <> J then dwSource := -2;
+            if (K and $2) <> 0 then if dwSource = -1 then dwSource := J else if dwSource <> J then dwSource := -2;
             // 音が出力されているチャンネル数 (同じ波形番号を除く) をカウント
             if K = $3 then Inc(dwMatch);
         end;
         // TUNING 値を音符表示
         Status.dwTuningSize := $FFFFFFFF;
         // 音が出力されているチャンネルがない場合は終了
-        if not longbool(dwMatch) then exit;
+        if dwMatch = 0 then exit;
         // 2つ以上の波形番号が見つからない場合は終了
         if dwSource <> -2 then exit;
     end;
@@ -9519,15 +9818,15 @@ begin
         break;
     end;
     // TUNING 値を非表示、最後フェーズの場合は次回探索を保留
-    if longbool(dwPhase) then Status.dwTuningSize := $FFFFFF00 else Status.dwTuningSize := $FFFF0000;
+    if dwPhase <> 0 then Status.dwTuningSize := $FFFFFF00 else Status.dwTuningSize := $FFFF0000;
     // ADSR パラメータが見つからない場合は終了
     if dwSource < 0 then exit;
     // 次のチャンネルを探索
     for dwMatch := 0 to 1 do for I := 0 to 7 do begin
         // 音が出力されていない場合はループを再開
-        if not longbool(dwMatch) and not bytebool(cFlags[I] and $1) then continue;
+        if (dwMatch = 0) and ((cFlags[I] and $1) = 0) then continue;
         // ADSR が指定されていない場合はループを再開
-        if not bytebool(cFlags[I] and $2) then continue;
+        if (cFlags[I] and $2) = 0 then continue;
         // 1回目のチャンネルと同じ波形番号の場合はループを再開
         TmpDspVoice := @DspReg.Voice[I];
         if byte(dwSource) = TmpDspVoice.SoundSourcePlayBack then continue;
@@ -9589,7 +9888,7 @@ begin
         Status.dwLastLimitTime := J;
     end else begin
         J := 280;
-        if longbool(Option.dwSeekBar) then begin
+        if Option.dwSeekBar <> 0 then begin
             // エンドレスマーク、または一時停止マークを描画
             if bRedrawInfo then if Option.dwPlayMax > PLAY_MAX_ENDLESS then UpdateMarkWrite(14, 24) else UpdateMarkWrite(13, 24);
         end else begin
@@ -9601,7 +9900,7 @@ begin
         if bRedrawInfo then DeleteMarkWrite(32);
         Status.dwLastLimitTime := $FFFFFFFF;
     end;
-    if longbool(Option.dwSeekBar) or (Option.dwPlayMax > PLAY_MAX_ENDLESS) then begin
+    if (Option.dwSeekBar <> 0) or (Option.dwPlayMax > PLAY_MAX_ENDLESS) then begin
         // タイムゲージを描画
         if not Status.bPlay then J := 140
         else if T64Count >= Status.dwDefaultTimeout then J := 280
@@ -9658,25 +9957,25 @@ begin
                 for I := 0 to 7 do begin
                     Voice := @Voices.Voice[I];
                     DspVoice := @DspReg.Voice[I];
-                    Status.NowLevel.Channel[I].cChannelLevelLeft := Max(Status.NowLevel.Channel[I].cChannelLevelLeft - byte(Option.dwVolumeSpeed),
+                    NowChannel := @Status.NowLevel.Channel[I];
+                    NowChannel.cChannelLevelLeft := Max(NowChannel.cChannelLevelLeft - byte(Option.dwVolumeSpeed),
                         GetVolumeLevel(Voice.VolumeMaxLeft));
-                    Status.NowLevel.Channel[I].cChannelLevelRight := Max(Status.NowLevel.Channel[I].cChannelLevelRight - byte(Option.dwVolumeSpeed),
+                    NowChannel.cChannelLevelRight := Max(NowChannel.cChannelLevelRight - byte(Option.dwVolumeSpeed),
                         GetVolumeLevel(Voice.VolumeMaxRight));
-                    Status.NowLevel.Channel[I].cChannelVolumeLeft := GetLevelAbs(DspVoice.VolumeLeft);
-                    Status.NowLevel.Channel[I].cChannelVolumeRight := GetLevelAbs(DspVoice.VolumeRight);
-                    Status.NowLevel.Channel[I].cChannelPitch := GetPitchLevel(DspVoice.Pitch);
-                    Status.NowLevel.Channel[I].cChannelEnvelope := GetLevelAbs(DspVoice.CurrentEnvelope);
+                    NowChannel.cChannelVolumeLeft := GetLevelAbs(DspVoice.VolumeLeft);
+                    NowChannel.cChannelVolumeRight := GetLevelAbs(DspVoice.VolumeRight);
+                    NowChannel.cChannelPitch := GetPitchLevel(DspVoice.Pitch);
+                    NowChannel.cChannelEnvelope := GetLevelAbs(DspVoice.CurrentEnvelope);
+                    NowChannel.bChannelMute := bytebool(Voice.MixFlag and $1);
+                    NowChannel.bChannelShow := not NowChannel.bChannelMute;
                     if Option.bVolumeReset then begin
-                        if not longbool(Voice.VolumeMaxLeft) and not longbool(Voice.VolumeMaxRight) then
+                        if (Voice.VolumeMaxLeft = 0) and (Voice.VolumeMaxRight = 0) then
                             Wave.dwTimeout[I] := Min(Option.dwHideTime, Wave.dwTimeout[I] + Option.dwBufferTime)
                         else Wave.dwTimeout[I] := 0;
-                        V := Voice.MixFlag and $1;
-                        if Wave.dwTimeout[I] = Option.dwHideTime then Inc(V);
+                        if Wave.dwTimeout[I] = Option.dwHideTime then NowChannel.bChannelShow := false;
                     end else begin
                         Wave.dwTimeout[I] := Option.dwHideTime;
-                        V := Voice.MixFlag and $1;
                     end;
-                    Status.NowLevel.Channel[I].bChannelShow := not longbool(V);
                 end;
             end;
             // 全体を再描画する場合は MIXER とフレームを描画
@@ -9703,50 +10002,49 @@ begin
             V := 0;
             Y := 1;
             for I := 0 to 7 do begin
+                NowChannel := @Status.NowLevel.Channel[I];
+                LastChannel := @Status.LastLevel.Channel[I];
                 // 全体を再描画する場合はチャンネル番号とフレームを描画
                 if bRedrawInfo then begin
                     Z := 0;
                     StrData.dwData[0] := I + $31;
                     UpdateNumWrite(X + 8, 1);
                     UpdateVolumeFrame(V + 76);
-                    Status.LastLevel.Channel[I].dwChannelEffect.Update := true;
+                    LastChannel.dwChannelEffect.Update := true;
                 end;
                 // 各チャンネルのインジケータを描画
-                if Status.NowLevel.Channel[I].bChannelShow then begin
-                    Z := 3;
-                    if not Status.LastLevel.Channel[I].bChannelShow then begin
-                        API_ZeroMemory(@Status.LastLevel.Channel[I], 12);
-                        Status.LastLevel.Channel[I].dwChannelEffect.Update := true;
+                if NowChannel.bChannelShow then begin
+                    if not LastChannel.bChannelShow then begin
+                        API_ZeroMemory(LastChannel, SizeOf(TCHANNEL));
+                        LastChannel.dwChannelEffect.Update := true;
                     end;
                     J := 1 shl I;
-                    Status.NowLevel.Channel[I].dwChannelEffect.EchoOn := bytebool(DspReg.EchoOn and J);
-                    Status.NowLevel.Channel[I].dwChannelEffect.PitchModOn := bytebool(DspReg.PitchModOn and J);
-                    Status.NowLevel.Channel[I].dwChannelEffect.NoiseOn := bytebool(DspReg.NoiseOn and J);
-                    Status.NowLevel.Channel[I].dwChannelEffect.Update := false;
-                    if Status.LastLevel.Channel[I].dwChannelEffect.dwValue <> Status.NowLevel.Channel[I].dwChannelEffect.dwValue then begin
+                    NowChannel.dwChannelEffect.EchoOn := bytebool(DspReg.EchoOn and J);
+                    NowChannel.dwChannelEffect.PitchModOn := bytebool(DspReg.PitchModOn and J);
+                    NowChannel.dwChannelEffect.NoiseOn := bytebool(DspReg.NoiseOn and J);
+                    NowChannel.dwChannelEffect.Update := false;
+                    if LastChannel.bChannelMute or (LastChannel.dwChannelEffect.dwValue <> NowChannel.dwChannelEffect.dwValue) then begin
+                        Z := 3;
                         StrData.dwData[0] := $565656; // 'VVV'
-                        if Status.NowLevel.Channel[I].dwChannelEffect.EchoOn then StrData.bData[0] := $49; // 'I'
-                        if Status.NowLevel.Channel[I].dwChannelEffect.PitchModOn then StrData.bData[1] := $4A; // 'J'
-                        if Status.NowLevel.Channel[I].dwChannelEffect.NoiseOn then StrData.bData[2] := $4B; // 'K'
+                        if NowChannel.dwChannelEffect.EchoOn then StrData.bData[0] := $49; // 'I'
+                        if NowChannel.dwChannelEffect.PitchModOn then StrData.bData[1] := $4A; // 'J'
+                        if NowChannel.dwChannelEffect.NoiseOn then StrData.bData[2] := $4B; // 'K'
                         UpdateNumWrite(X + 9, 3);
                     end;
-                    UpdateVolumeWrite(Status.LastLevel.Channel[I].cChannelVolumeLeft, Status.NowLevel.Channel[I].cChannelVolumeLeft,
-                        COLOR_BAR_GREEN, V + 48, 3);
-                    UpdateVolumeWrite(Status.LastLevel.Channel[I].cChannelVolumeRight, Status.NowLevel.Channel[I].cChannelVolumeRight,
-                        COLOR_BAR_GREEN, V + 52, 3);
-                    UpdateVolumeWrite(Status.LastLevel.Channel[I].cChannelPitch, Status.NowLevel.Channel[I].cChannelPitch,
-                        COLOR_BAR_ORANGE, V + 56, 3);
-                    UpdateVolumeWrite(Status.LastLevel.Channel[I].cChannelEnvelope, Status.NowLevel.Channel[I].cChannelEnvelope,
-                        COLOR_BAR_RED, V + 60, 3);
-                    UpdateVolumeWrite(Status.LastLevel.Channel[I].cChannelLevelLeft, Status.NowLevel.Channel[I].cChannelLevelLeft,
-                        COLOR_BAR_BLUE, V + 64, 5);
-                    UpdateVolumeWrite(Status.LastLevel.Channel[I].cChannelLevelRight, Status.NowLevel.Channel[I].cChannelLevelRight,
-                        COLOR_BAR_BLUE, V + 70, 5);
-                end else if Status.LastLevel.Channel[I].bChannelShow then begin
-                    Z := 3;
-                    StrData.dwData[0] := $202020; // '   '
-                    UpdateNumWrite(X + 9, 3);
-                    UpdateVolumeBlank(V + 48);
+                    UpdateVolumeWrite(LastChannel.cChannelVolumeLeft, NowChannel.cChannelVolumeLeft, COLOR_BAR_GREEN, V + 48, 3);
+                    UpdateVolumeWrite(LastChannel.cChannelVolumeRight, NowChannel.cChannelVolumeRight, COLOR_BAR_GREEN, V + 52, 3);
+                    UpdateVolumeWrite(LastChannel.cChannelPitch, NowChannel.cChannelPitch, COLOR_BAR_ORANGE, V + 56, 3);
+                    UpdateVolumeWrite(LastChannel.cChannelEnvelope, NowChannel.cChannelEnvelope, COLOR_BAR_RED, V + 60, 3);
+                    UpdateVolumeWrite(LastChannel.cChannelLevelLeft, NowChannel.cChannelLevelLeft, COLOR_BAR_BLUE, V + 64, 5);
+                    UpdateVolumeWrite(LastChannel.cChannelLevelRight, NowChannel.cChannelLevelRight, COLOR_BAR_BLUE, V + 70, 5);
+                end else begin
+                    if LastChannel.bChannelShow or (LastChannel.bChannelMute <> NowChannel.bChannelMute) then begin
+                        Z := 3;
+                        if NowChannel.bChannelMute then StrData.dwData[0] := $20204E // 'N  '
+                        else StrData.dwData[0] := $202020; // '   '
+                        UpdateNumWrite(X + 9, 3);
+                    end;
+                    if LastChannel.bChannelShow then UpdateVolumeBlank(V + 48);
                 end;
                 Inc(X, 5);
                 Inc(V, 30);
@@ -9778,18 +10076,18 @@ begin
                 UpdateNumWrite(36, IntToHex(StrData, DspReg.EchoFeedback, 2));
             end;
             UpdateNumWrite(15, IntToStr(StrData, (DspReg.EchoDelay and $F) shl 4, 3));
-            if bytebool(DspReg.EchoFeedback and $80) then V := Round(200 - DspReg.EchoFeedback * 0.78125) // 200 - FEEDBACK / 0x80 * 100
+            if (DspReg.EchoFeedback and $80) <> 0 then V := Round(200 - DspReg.EchoFeedback * 0.78125) // 200 - FEEDBACK / 0x80 * 100
             else V := Round(DspReg.EchoFeedback * 0.7874015748031496062992125984252); // FEEDBACK / 0x7F * 100
             UpdateNumWrite(40, IntToStr(StrData, V, 3));
             Y := 3;
             V := DspReg.SourceDirectory shl 8;
             UpdateNumWrite(11, IntToHex(StrData, V, 4));
-            if longbool(T64Count) then Inc(V, $3FF);
+            if T64Count <> 0 then Inc(V, $3FF);
             UpdateNumWrite(16, IntToHex(StrData, V, 4));
             V := DspReg.EchoWaveform shl 8;
             UpdateNumWrite(36, IntToHex(StrData, V, 4));
-            if longbool(T64Count) then
-                if bytebool(DspReg.EchoDelay) then Inc(V, ((DspReg.EchoDelay and $F) shl 11) - 1)
+            if T64Count <> 0 then
+                if DspReg.EchoDelay <> 0 then Inc(V, ((DspReg.EchoDelay and $F) shl 11) - 1)
                 else Inc(V, 3);
             UpdateNumWrite(41, IntToHex(StrData, V, 4));
             V := DspReg.Flags;
@@ -9819,25 +10117,25 @@ begin
                         StrData.dwData[0] := $565656; // 'VVV'
                         UpdateNumWrite(15, 3);
                     end;
-                    if bytebool(Status.Tempo.cKOnCountOld) then begin
+                    if Status.Tempo.cKOnCountOld <> 0 then begin
                         UpdateNumWrite(19, IntToStr(StrData, Status.Tempo.cKOnCountOld, 3));
                     end else begin
                         StrData.dwData[0] := $565656; // 'VVV'
                         UpdateNumWrite(19, 3);
                     end;
-                    if bytebool(Status.Tempo.cMinBPM) then begin
+                    if Status.Tempo.cMinBPM <> 0 then begin
                         UpdateNumWrite(25, IntToStr(StrData, Status.Tempo.cMinBPM, 3));
                     end else begin
                         StrData.dwData[0] := $565656; // 'VVV'
                         UpdateNumWrite(25, 3);
                     end;
-                    if bytebool(Status.Tempo.cMaxBPM) then begin
+                    if Status.Tempo.cMaxBPM <> 0 then begin
                         UpdateNumWrite(29, IntToStr(StrData, Status.Tempo.cMaxBPM, 3));
                     end else begin
                         StrData.dwData[0] := $565656; // 'VVV'
                         UpdateNumWrite(29, 3);
                     end;
-                    if bytebool(Status.Tempo.cMode) then StrData.dwData[0] := Status.Tempo.cMode else StrData.dwData[0] := $56; // 'V'
+                    if Status.Tempo.cMode <> 0 then StrData.dwData[0] := Status.Tempo.cMode else StrData.dwData[0] := $56; // 'V'
                     UpdateNumWrite(35, 1);
                 end;
 {$IFDEF SPCBPMTEST}
@@ -9845,7 +10143,7 @@ begin
 {$ELSE}
                 I := Status.Tempo.cBPM;
 {$ENDIF}
-                if longbool(I) then begin
+                if I <> 0 then begin
                     UpdateNumWrite(44, IntToStr(StrData, I, 3));
                 end else begin
                     StrData.dwData[0] := $565656; // 'VVV'
@@ -9879,7 +10177,7 @@ begin
             DspVoice := @DspReg.Voice[I];
             UpdateChannelSource(false);
             Voice := @Voices.Voice[I];
-            if not longbool(T64Count) then begin
+            if T64Count = 0 then begin
                 // 演奏停止中
                 if Status.bBreakButton then begin
                     StrData.dwData[0] := $3030; // '00'
@@ -9916,24 +10214,23 @@ begin
                 J := 0;
                 if SearchTuneAddress(1, J) or SearchTuneAddress(0, J) then begin
                     V := (Status.dwTuningAddress + Status.dwTuningSize * DspVoice.SoundSourcePlayBack) and $FFFF;
-                    V := longword(Apu.Ram) or V;
-                    API_MoveMemory(@V, pointer(V), 4);
+                    API_MoveMemory(@V, pointer(nativeword(Apu.Ram) or V), 4);
                     UpdateNumWrite(X + 16, IntToHex(StrData, V shr 8, 2));
                     Z := 3;
                     UpdateNumWrite(X + 13, IntToHex(StrData, V, 2));
                 end else begin
                     V := (T64Count div 32000) and $1;
-                    if (Status.dwTuningSize = $FFFFFFFF) and longbool(V) then StrData.dwData[0] := $4847 // 'GH'
+                    if (Status.dwTuningSize = $FFFFFFFF) and (V <> 0) then StrData.dwData[0] := $4847 // 'GH'
                     else StrData.dwData[0] := $5656; // 'VV'
                     UpdateNumWrite(X + 16, 2);
                     Z := 3;
-                    if (Status.dwTuningSize = $FFFFFFFF) and not longbool(V) then StrData.dwData[0] := $4847 // 'GH'
+                    if (Status.dwTuningSize = $FFFFFFFF) and (V = 0) then StrData.dwData[0] := $4847 // 'GH'
                     else StrData.dwData[0] := $5656; // 'VV'
                     UpdateNumWrite(X + 13, 2);
                     // TUNING 解析を初期化
-                    if longbool(Option.dwTuneScan) and (T64Count - Status.dwTuningTime >= Option.dwTuneScan) then Status.dwTuningSize := 0;
+                    if (Option.dwTuneScan <> 0) and (T64Count - Status.dwTuningTime >= Option.dwTuneScan) then Status.dwTuningSize := 0;
                 end;
-            end else if bytebool(DspVoice.EnvelopeADSR1 and $80) then begin
+            end else if (DspVoice.EnvelopeADSR1 and $80) <> 0 then begin
                 // ADSR
                 V := (DspVoice.EnvelopeADSR1 shl 8) or DspVoice.EnvelopeADSR2;
                 StrData.dwData[0] := $5857; // 'WX'
@@ -9956,7 +10253,7 @@ begin
                 UpdateNumWrite(X +  4, 2);
                 StrData.dwData[0] := $61 + ((V shr 7) and $1); // 'a' or 'b'
                 UpdateNumWrite(X +  7, 1);
-                if bytebool(V and $80) then begin
+                if (V and $80) <> 0 then begin
                     // Auto
                     UpdateNumWrite(X +  9, IntToHex(StrData, (V shr 6) and $1, 1));
                     UpdateNumWrite(X + 11, IntToHex(StrData, (V shr 5) and $1, 1));
@@ -10008,30 +10305,30 @@ begin
             DspVoice := @DspReg.Voice[I];
             UpdateChannelSource(true);
             Voice := @Voices.Voice[I];
-            if not longbool(Voice.VolumeMaxLeft) and not longbool(Voice.VolumeMaxRight) then StrData.dwData[0] := $5656 // 'VV'
+            if (Voice.VolumeMaxLeft = 0) and (Voice.VolumeMaxRight = 0) then StrData.dwData[0] := $5656 // 'VV'
             else StrData.dwData[0] := $4847; // 'GH'
             UpdateNumWrite(X +  4, 2);
-            if not bytebool(DspReg.EchoOn and V) then StrData.dwData[0] := $56 else StrData.dwData[0] := $49; // 'V' or 'I'
+            if (DspReg.EchoOn and V) = 0 then StrData.dwData[0] := $56 else StrData.dwData[0] := $49; // 'V' or 'I'
             UpdateNumWrite(X +  7, 1);
-            if not bytebool(DspReg.PitchModOn and V) then StrData.dwData[0] := $56 else StrData.dwData[0] := $4A; // 'V' or 'J'
+            if (DspReg.PitchModOn and V) = 0 then StrData.dwData[0] := $56 else StrData.dwData[0] := $4A; // 'V' or 'J'
             Inc(Z);
             UpdateNumWrite(X +  8, 1);
-            if not bytebool(DspReg.NoiseOn and V) then StrData.dwData[0] := $56 else StrData.dwData[0] := $4B; // 'V' or 'K'
+            if (DspReg.NoiseOn and V) = 0 then StrData.dwData[0] := $56 else StrData.dwData[0] := $4B; // 'V' or 'K'
             Inc(Z);
             UpdateNumWrite(X +  9, 1);
-            if not bytebool(DspReg.KeyOn and V) then StrData.dwData[0] := $56 else StrData.dwData[0] := $4C; // 'V' or 'L'
+            if (DspReg.KeyOn and V) = 0 then StrData.dwData[0] := $56 else StrData.dwData[0] := $4C; // 'V' or 'L'
             Inc(Z);
             UpdateNumWrite(X + 10, 1);
-            if not bytebool(DspReg.KeyOff and V) then StrData.dwData[0] := $56 else StrData.dwData[0] := $4D; // 'V' or 'M'
+            if (DspReg.KeyOff and V) = 0 then StrData.dwData[0] := $56 else StrData.dwData[0] := $4D; // 'V' or 'M'
             Inc(Z);
             UpdateNumWrite(X + 11, 1);
-            if not bytebool(DspReg.EndWaveform and V) then StrData.dwData[0] := $56 else StrData.dwData[0] := $4E; // 'V' or 'N'
+            if (DspReg.EndWaveform and V) = 0 then StrData.dwData[0] := $56 else StrData.dwData[0] := $4E; // 'V' or 'N'
             Inc(Z);
             UpdateNumWrite(X + 12, 1);
             V := Voice.BlockHdr;
-            if not longbool(V and $C) then StrData.dwData[0] := $30 else // '0'
-            if not longbool(V and $8) then StrData.dwData[0] := $31 else // '1'
-            if not longbool(V and $4) then StrData.dwData[0] := $32 else // '2'
+            if (V and $C) = 0 then StrData.dwData[0] := $30 else // '0'
+            if (V and $8) = 0 then StrData.dwData[0] := $31 else // '1'
+            if (V and $4) = 0 then StrData.dwData[0] := $32 else // '2'
             StrData.dwData[0] := $33;                                    // '3'
             Z := 0;
             UpdateNumWrite(X + 15, 1);
@@ -10085,7 +10382,7 @@ begin
                 Z := 0;
                 for I := 0 to 3 do begin
                     UpdateNumWrite(I * 3 + 11, IntToHex(StrData, ApuData.SPCApuPort.Port[I], 2));
-                    if not longbool(I) and longbool(Script700.cStatusFlag and $C) then StrData.bData[0] := $6F // 'o'
+                    if (I = 0) and ((Script700.cStatusFlag and $C) <> 0) then StrData.bData[0] := $6F // 'o'
                     else if Script700.dwIntInPort = $80 + I then StrData.bData[0] := $6F // 'o'
                     else StrData.bData[0] := $20; // ' '
                     UpdateNumWrite(I * 3 + 13, 1);
@@ -10123,7 +10420,7 @@ end;
 // ================================================================================
 // DropFile - ファイルのドロップ (受け取り)
 // ================================================================================
-function CWINDOWMAIN.DropFile(dwParam: longword): longword;
+function CWINDOWMAIN.DropFile(dwParam: nativeword): longword;
 var
     I: longint;
     dwCount: longint;
@@ -10139,7 +10436,7 @@ var
     dwLanguage: longword;
     dwLast: longword;
     sChDir: utf8string;
-    hFile: longword;
+    hFile: nativeword;
     sFile: utf8string;
     Win32_Find_Data: TWIN32FINDDATA;
 begin
@@ -10187,7 +10484,7 @@ begin
     // ドロップされたファイル数を取得
     dwCount := API_DragQueryFile(dwParam, $FFFFFFFF, NULLPOINTER, NULL);
     // ファイルがドロップされなかった場合、または、ファイル数が 1、かつドロップが禁止されている場合は終了
-    if not longbool(dwCount) or (bAdd and (dwCount = 1) and Status.bDropCancel) then begin
+    if (dwCount = 0) or (bAdd and (dwCount = 1) and Status.bDropCancel) then begin
         // ドラッグ終了
         API_DragFinish(dwParam);
         // 終了
@@ -10266,7 +10563,7 @@ end;
 function CWINDOWMAIN.GetFileType(const sPath: utf8string; bShowMsg: longbool; bScript700: longbool): longword;
 var
     bSafe: longbool;
-    hFile: longword;
+    hFile: nativeword;
     dwReadSize: longword;
     dwFileSize: longword;
     cBuffer: array[0..63] of char;
@@ -10340,8 +10637,8 @@ begin
     // ID666 フォーマットの種類を取得
     if (Bin[$23] = $1A) or (
         // PHASE 1
-        bytebool(((Bin[$2E] or Bin[$4E] or Bin[$6E] or Bin[$7E] or Bin[$B0] or Bin[$B1]) and $E0) or Bin[$24] or Bin[$9E] or Bin[$A9] or Bin[$AC]
-            or Bin[$D1] or Bin[$D2])) then begin
+        ((((Bin[$2E] or Bin[$4E] or Bin[$6E] or Bin[$7E] or Bin[$B0] or Bin[$B1]) and $E0) or Bin[$24] or Bin[$9E] or Bin[$A9] or Bin[$AC]
+            or Bin[$D1] or Bin[$D2]) <> 0)) then begin
         Hdr.TagFormat := ID666_TEXT;
         // PHASE 2
         if ((Bin[$A2] or Bin[$A3] or Bin[$A4] or Bin[$A5] or Bin[$A6] or Bin[$A7] or Bin[$A8] or Bin[$AB] or Bin[$AF]) < $20)
@@ -10416,7 +10713,7 @@ end;
 // ================================================================================
 // CloseIfNotDisk - ディスク上のファイルでない場合はハンドルを閉じる
 // ================================================================================
-procedure CWINDOWMAIN.CloseIfNotDisk(var hFile: longword);
+procedure CWINDOWMAIN.CloseIfNotDisk(var hFile: nativeword);
 begin
     // COM ポート、コンソール、名前付きパイプなどは、読み込みで止まらないように閉じる
     if (hFile <> INVALID_HANDLE_VALUE) and (API_GetFileType(hFile) <> FILE_TYPE_DISK) then begin
@@ -10502,7 +10799,7 @@ begin
     // プレイリストのアイテム数を取得
     dwCount := cwPlayList.SendMessage(LB_GETCOUNT, NULL);
     // プレイリストにアイテムが登録されていない場合は終了
-    if not longbool(dwCount) then exit;
+    if dwCount = 0 then exit;
     // 選択されているアイテムを取得
     dwIndex := cwPlayList.SendMessage(LB_GETCURSEL, NULL);
     dwTopIndex := cwPlayList.SendMessage(LB_GETTOPINDEX, NULL);
@@ -10532,7 +10829,7 @@ begin
     // プレイリストのアイテム数を取得
     dwCount := cwPlayList.SendMessage(LB_GETCOUNT, NULL);
     // プレイリストにアイテムが登録されていない場合は終了
-    if not longbool(dwCount) then exit;
+    if dwCount = 0 then exit;
     // 選択されているアイテムを取得
     dwIndex := cwPlayList.SendMessage(LB_GETCURSEL, NULL);
     // 一番下のアイテムが選択されている場合は終了
@@ -10576,7 +10873,7 @@ end;
 function CWINDOWMAIN.ListLoad(const sPath: utf8string; dwType: longword; bShift: longbool): longbool;
 var
     I: longint;
-    hFile: longword;
+    hFile: nativeword;
     dwListNum: longint;
     dwReadSize: longword;
     dwSize: longword;
@@ -10651,38 +10948,38 @@ begin
                 // ヘッダを取得
                 API_ReadFile(hFile, @cListHeader, LIST_FILE_HEADER_A_LEN, @dwReadSize, NULLPOINTER);
                 // ファイルのロードに失敗した場合はループを抜ける
-                if not longbool(dwReadSize) then break;
+                if dwReadSize = 0 then break;
                 // アイテム数を取得
                 API_ReadFile(hFile, @dwListNum, 4, @dwReadSize, NULLPOINTER);
                 // ファイルのロードに失敗した場合はループを抜ける
-                if not longbool(dwReadSize) then break;
+                if dwReadSize = 0 then break;
             end;
             FILE_TYPE_LIST_B: begin
                 // ヘッダを取得
                 API_ReadFile(hFile, @cListHeader, LIST_FILE_HEADER_B_LEN, @dwReadSize, NULLPOINTER);
                 // ファイルのロードに失敗した場合はループを抜ける
-                if not longbool(dwReadSize) then break;
+                if dwReadSize = 0 then break;
                 // アイテム数を取得
                 API_ReadFile(hFile, @dwListNum, 2, @dwReadSize, NULLPOINTER);
                 // ファイルのロードに失敗した場合はループを抜ける
-                if not longbool(dwReadSize) then break;
+                if dwReadSize = 0 then break;
                 dwListNum := dwListNum and $FFFF;
                 // プレイリストのトップ位置を取得
                 API_ReadFile(hFile, @dwTopIndex, 2, @dwReadSize, NULLPOINTER);
                 // ファイルのロードに失敗した場合はループを抜ける
-                if not longbool(dwReadSize) then break;
+                if dwReadSize = 0 then break;
                 dwTopIndex := dwTopIndex and $FFFF;
                 // プレイリストの選択位置を取得
                 API_ReadFile(hFile, @dwIndex, 2, @dwReadSize, NULLPOINTER);
                 // ファイルのロードに失敗した場合はループを抜ける
-                if not longbool(dwReadSize) then break;
+                if dwReadSize = 0 then break;
                 dwIndex := dwIndex and $FFFF;
             end;
         end;
         // ファイルのロードに成功した場合は成功
         result := longbool(dwReadSize);
         // プレイリストにアイテムが登録されていない場合はループを抜ける
-        if not longbool(dwListNum) then break;
+        if dwListNum = 0 then break;
         // アイテム数の最大値を設定
         if dwListNum > Option.dwListMax then dwListNum := Option.dwListMax;
         // 再描画禁止
@@ -10701,14 +10998,14 @@ begin
                     // データサイズを取得
                     API_ReadFile(hFile, @dwSize, 2, @dwReadSize, NULLPOINTER);
                     // ファイルのロードに失敗した場合はループを抜ける
-                    if not longbool(dwReadSize) then break;
+                    if dwReadSize = 0 then break;
                     // サイズを計算
                     if dwSize = $FFFF then begin
                         // type-B-UTF8
                         API_ReadFile(hFile, @dwSizeFile, 2, @dwReadSize, NULLPOINTER);
-                        if not longbool(dwReadSize) then break;
+                        if dwReadSize = 0 then break;
                         API_ReadFile(hFile, @dwSizeTitle, 2, @dwReadSize, NULLPOINTER);
-                        if not longbool(dwReadSize) then break;
+                        if dwReadSize = 0 then break;
                         dwCodePage := CP_UTF8;
                     end else begin
                         // type-B-ANSI
@@ -10722,17 +11019,17 @@ begin
                 end;
             end;
             // ファイルのロードに失敗した場合はループを抜ける
-            if not longbool(dwReadSize) then break;
+            if dwReadSize = 0 then break;
             // ファイルパスを取得
             API_ZeroMemory(lpListFile, BUFFER_SIZE_PATH);
             API_ReadFile(hFile, lpListFile, dwSizeFile, @dwReadSize, NULLPOINTER);
             // ファイルのロードに失敗した場合はループを抜ける
-            if not longbool(dwReadSize) then break;
+            if dwReadSize = 0 then break;
             // タイトルを取得
             API_ZeroMemory(lpTitle, BUFFER_SIZE_TITLE);
             API_ReadFile(hFile, lpTitle, dwSizeTitle, @dwReadSize, NULLPOINTER);
             // ファイルのロードに失敗した場合はループを抜ける
-            if not longbool(dwReadSize) then break;
+            if dwReadSize = 0 then break;
             // プレイリストに追加
             cwPlayList.SendMessageA(LB_ADDSTRING, NULL, lpTitle);
             cwPlayList.SendMessage(LB_SETITEMDATA, I);
@@ -10746,7 +11043,7 @@ begin
         cwPlayList.SendMessage(WM_SETREDRAW, 1);
         cwPlayList.Invalidate();
         // ファイルのロードに成功した場合はプレイリストのアイテムを選択
-        if longbool(dwReadSize) then begin
+        if dwReadSize <> 0 then begin
             if bShift then cwPlayList.SendMessage(LB_SETITEMDATA, dwIndex, 1);
             cwPlayList.SendMessage(LB_SETCURSEL, dwIndex);
             cwPlayList.SendMessage(LB_SETTOPINDEX, dwTopIndex);
@@ -10856,7 +11153,7 @@ begin
                 L := $FFFFFFFF;
                 for X := 0 to dwCount - 1 do begin
                     J := cwPlayList.SendMessage(LB_GETITEMDATA, X);
-                    if not longbool(J) then begin
+                    if J = 0 then begin
                         cwTempList.SendMessage(LB_ADDSTRING, NULL, StrToPtr('TEMP'));
                         cwTempList.SendMessage(LB_SETITEMDATA, dwIndex, X);
                         Inc(dwIndex);
@@ -10865,13 +11162,13 @@ begin
                     if L > J then L := J;
                 end;
                 // 演奏ファイルを決定
-                if longbool(dwIndex) then begin
+                if dwIndex <> 0 then begin
                     dwIndex := cwTempList.SendMessage(LB_GETITEMDATA, Trunc(Random(dwIndex)));
                     J := K + 1;
                 end else begin
                     for X := 0 to dwCount - 1 do begin
                         J := cwPlayList.SendMessage(LB_GETITEMDATA, X) - L;
-                        if longbool(J) then cwPlayList.SendMessage(LB_SETITEMDATA, X, J)
+                        if J <> 0 then cwPlayList.SendMessage(LB_SETITEMDATA, X, J)
                         else dwIndex := X;
                     end;
                     J := K - L + 1;
@@ -10881,7 +11178,7 @@ begin
             end;
         end;
         // 処理が成功した場合はループを抜ける
-        if not longbool(I) then break;
+        if I = 0 then break;
         // フラグを設定
         for X := 0 to dwCount - 1 do cwPlayList.SendMessage(LB_SETITEMDATA, X);
     end;
@@ -10905,7 +11202,7 @@ begin
     // プレイリストのアイテム数を取得
     dwCount := cwPlayList.SendMessage(LB_GETCOUNT, NULL);
     // プレイリストが選択されていない場合は終了
-    if not longbool(dwCount) then exit;
+    if dwCount = 0 then exit;
     // 次のファイル位置を取得
     dwTopIndex := cwPlayList.SendMessage(LB_GETCURSEL, NULL);
     case dwIndex of
@@ -10925,9 +11222,9 @@ begin
     // バッファを解放
     FreeMem(lpFile, BUFFER_SIZE_PATH);
     // プレイリストのアイテムを選択する場合
-    if longbool(dwFlag and LIST_NEXT_PLAY_SELECT) then begin
+    if (dwFlag and LIST_NEXT_PLAY_SELECT) <> 0 then begin
         // プレイリストのトップを設定
-        if longbool(dwFlag and LIST_NEXT_PLAY_CENTER) then begin
+        if (dwFlag and LIST_NEXT_PLAY_CENTER) <> 0 then begin
             dwIndex := cwPlayList.SendMessage(LB_GETTOPINDEX, NULL);
             if result < dwTopIndex then begin
                 dwTopIndex := result - 3;
@@ -10946,7 +11243,7 @@ begin
     end;
     // 演奏済みフラグを初期化
     dwFlag := dwFlag and $FFFF;
-    if not longbool(dwFlag) then begin
+    if dwFlag = 0 then begin
         for I := 0 to dwCount - 1 do cwPlayList.SendMessage(LB_SETITEMDATA, I);
         Inc(dwFlag);
     end;
@@ -10962,7 +11259,7 @@ end;
 function CWINDOWMAIN.ListSave(const sPath: utf8string; bShift: longbool): longbool;
 var
     I: longint;
-    hFile: longword;
+    hFile: nativeword;
     dwListNum: longint;
     dwWriteSize: longword;
     dwSize: longword;
@@ -11022,7 +11319,7 @@ begin
     if bShift then dwSize := cwPlayList.SendMessage(LB_GETCURSEL, NULL);
     API_WriteFile(hFile, @dwSize, 2, @dwWriteSize, NULLPOINTER);
     // プレイリストにアイテムが登録されている場合
-    if longbool(dwListNum) then begin
+    if dwListNum <> 0 then begin
         // バッファを確保
         GetMem(lpBuffer, BUFFER_SIZE_PATH);
         GetMem(lpListFile, BUFFER_SIZE_PATH);
@@ -11073,7 +11370,7 @@ begin
     // プレイリストのアイテム数を取得
     dwCount := cwPlayList.SendMessage(LB_GETCOUNT, NULL);
     // プレイリストにアイテムが登録されていない場合は終了
-    if not longbool(dwCount) then exit;
+    if dwCount = 0 then exit;
     // 選択されているアイテムを取得
     dwIndex := cwPlayList.SendMessage(LB_GETCURSEL, NULL);
     // 一番上のアイテムが選択されている場合は終了
@@ -11116,7 +11413,7 @@ end;
 // ================================================================================
 function CWINDOWMAIN.LoadScript700(const sPath: utf8string; dwAddr: longword): longbool;
 var
-    hFile: longword;
+    hFile: nativeword;
     dwSize: longword;
     dwHigh: longword;
     lpBuffer: pointer;
@@ -11134,7 +11431,7 @@ begin
     // ファイルサイズを取得
     dwSize := API_GetFileSize(hFile, @dwHigh);
     // ファイルサイズが範囲内の場合
-    if longbool(dwSize) and not longbool(dwSize and $FF000000) and not longbool(dwHigh) then begin
+    if (dwSize <> 0) and ((dwSize and $FF000000) = 0) and (dwHigh = 0) then begin
         // バッファを確保
         GetMem(lpBuffer, dwSize + 1);
         // バッファを初期化
@@ -11160,7 +11457,7 @@ procedure CWINDOWMAIN.MoveWindowScreenSide();
 var
     bWin8: longbool;
     bWin10: longbool;
-    hMonitor: longword;
+    hMonitor: nativeword;
     dwBorder: longint;
     dwWidth: longint;
     dwHeight: longint;
@@ -11171,7 +11468,7 @@ var
 
 function isEnabledAero(): longbool;
 var
-    hDLL: longword;
+    hDLL: nativeword;
     API_DwmIsCompositionEnabled: function(pfEnabled: pointer): longword; stdcall;
     fEnabled: longbool;
 begin
@@ -11181,11 +11478,11 @@ begin
     if bWin10 or (Status.OsVersionInfo.dwMajorVersion < 6) then exit;
     // DWMAPI.DLL のロードに失敗した場合は終了
     hDLL := API_LoadLibraryEx(StrToPtr('dwmapi.dll'), NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if not longbool(hDLL) then exit;
+    if hDLL = NULL then exit;
     // Aero 有効を判定 (for Windows Vista 以降)
     fEnabled := false;
     @API_DwmIsCompositionEnabled := API_GetProcAddress(hDLL, pchar('DwmIsCompositionEnabled'));
-    if longbool(@API_DwmIsCompositionEnabled) then API_DwmIsCompositionEnabled(@fEnabled);
+    if @API_DwmIsCompositionEnabled <> NULLPOINTER then API_DwmIsCompositionEnabled(@fEnabled);
     // DLL を解放
     API_FreeLibrary(hDLL);
     // 成功
@@ -11199,11 +11496,11 @@ begin
     // キーボードの状態を取得 (Status.bShiftButton 等では状態を取得不可)
     API_GetKeyboardState(@KeyState);
     // Shift, Ctrl, Alt キーが押されている場合は終了
-    if bytebool((KeyState.k[VK_SHIFT] or KeyState.k[VK_CONTROL] or KeyState.k[VK_MENU]) and $80) then exit;
+    if ((KeyState.k[VK_SHIFT] or KeyState.k[VK_CONTROL] or KeyState.k[VK_MENU]) and $80) <> 0 then exit;
     // ウィンドウの間隔を取得
     dwBorder := 0;
     if isEnabledAero() then dwBorder := API_GetSystemMetrics(SM_AEROFRAME);
-    if longbool(dwBorder) then dwBorder := API_GetSystemMetrics(SM_CXFRAME) - dwBorder;
+    if dwBorder <> 0 then dwBorder := API_GetSystemMetrics(SM_CXFRAME) - dwBorder;
     // 現在のウィンドウ位置、サイズを取得
     API_GetWindowRect(cwWindowMain.hWnd, @WindowRect);
     // スクリーンハンドルを取得
@@ -11287,7 +11584,7 @@ begin
         // バッファを確保
         GetMem(lpFile, BUFFER_SIZE_PATH);
         // ファイルパスのリストを作成
-        while wordbool(lpPath^) do begin
+        while (lpPath^) <> 0 do begin
             // ファイルパスを取得
             dwSize := GetWideSize(lpPath, BUFFER_SIZE_PATH);
             API_ZeroMemory(lpFile, BUFFER_SIZE_PATH);
@@ -11301,7 +11598,7 @@ begin
         // ポインタをリセット
         bList := false;
         // ファイルを抽出
-        if longbool(dwCount) then for I := 0 to dwCount - 1 do begin
+        if dwCount <> 0 then for I := 0 to dwCount - 1 do begin
             // バッファサイズを超える場合はループを抜ける
             if cwTempList.SendMessage(LB_GETTEXTLEN, I) >= CHAR_SIZE_PATH then break;
             // ファイルを取得
@@ -11309,10 +11606,10 @@ begin
             sPath := PtrToStr(lpFile);
             // カレントパスを記録 (1件のみ選択した場合はフルパス、2件以上選択時は1つめがカレントパス)
             if dwCount = 1 then Status.sOpenPath := Copy(sPath, 1, GetPosSeparator(sPath))
-            else if not longbool(I) then Status.sOpenPath := Concat(sPath, '\')
+            else if I = 0 then Status.sOpenPath := Concat(sPath, '\')
             else sPath := Concat(Status.sOpenPath, sPath);
             // ファイルを開く
-            if longbool(I) or (dwCount = 1) then begin
+            if (I <> 0) or (dwCount = 1) then begin
                 // ファイルの種類を取得
                 dwType := GetFileType(sPath, dwCount = 1, dwCount = 1);
                 case dwType of
@@ -11403,6 +11700,7 @@ begin
     API_ZeroMemory(@Status.NowLevel, SizeOf(TLEVEL));
     API_ZeroMemory(@Status.LastLevel, SizeOf(TLEVEL));
     for I := 0 to 7 do begin
+        Status.LastLevel.Channel[I].bChannelMute := false;
         Status.LastLevel.Channel[I].bChannelShow := true;
         Wave.dwTimeout[I] := Option.dwHideTime;
     end;
@@ -11426,7 +11724,7 @@ var
     K: longword;
     SPCHdr: ^TSPCHDR;
 begin
-    if longbool(Option.dwCacheNum) then begin
+    if Option.dwCacheNum <> 0 then begin
         J := 0;
         K := Option.dwCacheInt shl 6;
         Status.dwNextCache := K;
@@ -11481,7 +11779,7 @@ begin
             if IsSingleByte(sPath, I, '.') then J := I;
         end;
         // 拡張子がない場合は '.' を補う
-        if not longbool(J) then begin
+        if J = 0 then begin
             sPath := Concat(sPath, '.');
             J := Length(sPath);
         end;
@@ -11543,7 +11841,7 @@ var
     DspVoice: ^TDSPVOICE;
 begin
     // キャッシュを使用しない、または範囲外の場合は終了
-    if not longbool(Option.dwCacheNum) or (dwIndex >= Option.dwCacheNum) then exit;
+    if (Option.dwCacheNum = 0) or (dwIndex >= Option.dwCacheNum) then exit;
     // 現在の状態をキャッシュ
     SPCCache := @Status.SPCCache[dwIndex];
     SPCBuf := @SPCCache.Spc;
@@ -11560,7 +11858,7 @@ begin
         DspVoice := @Apu.DspReg.Voice[I];
         dwEnvelope := $10;
         // ADSR または Gain (Direct を除く) の場合は、エンベロープの基準値を上げる
-        if bytebool((DspVoice.EnvelopeADSR1 or DspVoice.EnvelopeGain) and $80) then dwEnvelope := Option.dwCacheKOn shl 4;
+        if ((DspVoice.EnvelopeADSR1 or DspVoice.EnvelopeGain) and $80) <> 0 then dwEnvelope := Option.dwCacheKOn shl 4;
         if Apu.Voices.Voice[I].EnvelopeRateValue >= dwEnvelope then SPCBuf.Dsp[$4C] := SPCBuf.Dsp[$4C] or (1 shl I);
     end;
     // 次のキャッシュ時間を取得
@@ -11648,7 +11946,7 @@ begin
         result := dwValues[J];
         Status.dwInfo := STR_MENU_SETUP_PER_INTEGER[dwIdxs[J]];
         // 設定が中央の場合はオプションの設定をロック
-        if not longbool(dwType and FUNCTION_TYPE_NO_TIMER) and longbool(Option.dwTimerOptionLock)
+        if ((dwType and FUNCTION_TYPE_NO_TIMER) = 0) and (Option.dwTimerOptionLock <> 0)
                 and ((result = dwDef1) or (result = dwDef2) or (result = dwDef3)) then begin
             Status.bOptionLock := true;
             API_SetTimer(cwWindowMain.hWnd, TIMER_ID_OPTION_LOCK, Option.dwTimerOptionLock, NULLPOINTER);
@@ -11741,9 +12039,9 @@ var
     dwColDiffR: longint;
     dwColDiffG: longint;
     dwColDiffB: longint;
-    hDCStatic: longword;
-    hDCBitmapBuffer: longword;
-    hBitmap: longword;
+    hDCStatic: nativeword;
+    hDCBitmapBuffer: nativeword;
+    hBitmap: nativeword;
     Rect: TRECT;
     Color: TREFCOLOR;
 begin
@@ -11760,7 +12058,7 @@ begin
     API_FillRect(Status.hDCVolumeBuffer, @Rect, Status.hTextBrush);
     Color.dwColor := API_GetPixel(Status.hDCVolumeBuffer, 1, 0);
     K := 299 * Color.r + 587 * Color.g + 114 * Color.b;
-    if longbool(Option.dwVolumeColor) then L := (Option.dwVolumeColor - 1) * COLOR_BAR_NUM
+    if Option.dwVolumeColor <> 0 then L := (Option.dwVolumeColor - 1) * COLOR_BAR_NUM
     else if K >= COLOR_BRIGHT_FORE then L := COLOR_BAR_NUM + COLOR_BAR_NUM
     else if J >= COLOR_BRIGHT_BACK then L := COLOR_BAR_NUM
     else L := 0;
@@ -11788,7 +12086,7 @@ begin
     hDCBitmapBuffer := API_CreateCompatibleDC(hDCStatic);
     hBitmap := API_SelectObject(hDCBitmapBuffer, API_LoadBitmap(Status.hInstance, pchar('MAINBMP')));
     // ビットマップリソースから文字表示用のデバイスコンテキストへ画像を転送 (AND 処理)
-    if longbool(Option.dwBmpFont) then begin
+    if Option.dwBmpFont <> 0 then begin
         API_BitBlt(Status.hDCStringBuffer, 0, 0, BITMAP_NUM_HEX_X6, BITMAP_NUM_HEIGHT, hDCBitmapBuffer, BITMAP_NUM_HEX_X6 * (Option.dwBmpFont - 1),
             BITMAP_NUM_HEIGHT, SRCAND);
         API_BitBlt(Status.hDCStringBuffer, BITMAP_NUM_HEX_X6, 0, BITMAP_NUM_X6 - BITMAP_NUM_HEX_X6, BITMAP_NUM_HEIGHT, hDCBitmapBuffer,
@@ -11804,7 +12102,7 @@ begin
     for I := 0 to BITMAP_NUM - 1 do begin
         if Option.dwTheme = THEME_DARK then J := BITMAP_STRING_COLOR_DARK[I]
         else J := BITMAP_STRING_COLOR_LIGHT[I];
-        if longbool(J shr 16) then begin
+        if (J shr 16) <> 0 then begin
             // インジケータの色で描画
             J := J and $FFFF;
             for L := 0 to 8 do API_BitBlt(hDCBitmapBuffer, K, L, BITMAP_NUM_WIDTH, 1, Status.hDCVolumeBuffer, J, Abs(4 - L) * 5 + 20, SRCCOPY);
@@ -11841,11 +12139,120 @@ begin
 end;
 
 // ================================================================================
+// SetMediaKey - メディアキー登録
+// ================================================================================
+procedure CWINDOWMAIN.SetMediaKey();
+var
+    I: longword;
+    dwBit: longword;
+    bRetry: longbool;
+begin
+    // 初期化
+    bRetry := false;
+{$IFNDEF NOSMTC}
+    // SMTC を設定
+    SetSMTC(Option.bMediaKey and not Status.bWindowDeleted);
+{$ENDIF}
+    // 再生・停止・次の曲・前の曲のキーを、仮想キーコードをそのまま ID として登録
+    for I := VK_MEDIA_NEXT_TRACK to VK_MEDIA_PLAY_PAUSE do begin
+        dwBit := 1 shl (I - VK_MEDIA_NEXT_TRACK);
+        if Option.bMediaKey and not Status.bWindowDeleted then begin
+            // 未登録のキーを登録 (他のアプリケーションが登録済みの場合は後で再試行)
+            if (Status.dwMediaKey and dwBit) = 0 then begin
+                if API_RegisterHotKey(cwWindowMain.hWnd, I, NULL, I) then Status.dwMediaKey := Status.dwMediaKey or dwBit
+                else if API_GetLastError() = $581 {ERROR_HOTKEY_ALREADY_REGISTERED} then bRetry := true;
+            end;
+        end else begin
+            // 登録済みのキーを解除
+            if (Status.dwMediaKey and dwBit) <> 0 then API_UnregisterHotKey(cwWindowMain.hWnd, I);
+            Status.dwMediaKey := Status.dwMediaKey and not dwBit;
+        end;
+    end;
+    // 再試行タイマーを設定
+    if bRetry then API_SetTimer(cwWindowMain.hWnd, TIMER_ID_MEDIA_KEY, TIMER_INTERVAL_MEDIA_KEY, NULLPOINTER)
+    else API_KillTimer(cwWindowMain.hWnd, TIMER_ID_MEDIA_KEY);
+end;
+
+{$IFNDEF NOSMTC}
+// ================================================================================
+// SetSMTC - SMTC 登録
+// ================================================================================
+procedure CWINDOWMAIN.SetSMTC(bEnable: longbool);
+var
+    hString: nativeword;
+    ISmtcInterop: ^TISMTCINTEROP;
+    ISmtc: ^TISMTC;
+begin
+    // 無効化する場合は、ボタンの通知を解除して、インターフェイスを解放
+    if not bEnable then begin
+        if Smtc.ISmtc = NULLPOINTER then exit;
+        Smtc.ISmtc.lpVtbl.COMISMTCRemoveButtonPressed(Smtc.ISmtc, Smtc.qwToken);
+        Smtc.ISmtc.lpVtbl.COMISMTCPutIsEnabled(Smtc.ISmtc, 0);
+        Smtc.ISmtc.lpVtbl.COMISMTCRelease(Smtc.ISmtc);
+        Smtc.ISmtc := NULLPOINTER;
+        exit;
+    end;
+    // 登録済み、または SMTC に未対応の場合は終了
+    if (Smtc.ISmtc <> NULLPOINTER) or Smtc.bUnsupported then exit;
+    // 初期化
+    Smtc.bUnsupported := true;
+    hString := NULL;
+    ISmtcInterop := NULLPOINTER;
+    ISmtc := NULLPOINTER;
+    repeat
+        // OLE が初期化されていない場合はループを抜ける
+        if not Status.bOleInit then break;
+        // COMBASE.DLL をロード
+        if Smtc.hCombase = NULL then Smtc.hCombase := API_LoadLibraryEx(StrToPtr('combase.dll'), NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if Smtc.hCombase = NULL then break;
+        // API を検索
+        @Smtc.RoGetActivationFactory := API_GetProcAddress(Smtc.hCombase, pchar('RoGetActivationFactory'));
+        @Smtc.WindowsCreateString := API_GetProcAddress(Smtc.hCombase, pchar('WindowsCreateString'));
+        @Smtc.WindowsDeleteString := API_GetProcAddress(Smtc.hCombase, pchar('WindowsDeleteString'));
+        if (@Smtc.RoGetActivationFactory = NULLPOINTER) or (@Smtc.WindowsCreateString = NULLPOINTER) or (@Smtc.WindowsDeleteString = NULLPOINTER) then break;
+        // ウィンドウの SMTC を取得
+        if Smtc.WindowsCreateString(StrToPtr(SMTC_CLASS_NAME), Length(SMTC_CLASS_NAME), @hString) <> S_OK then break;
+        if Smtc.RoGetActivationFactory(hString, @IID_ISMTCInterop, @ISmtcInterop) = S_OK then begin
+            ISmtcInterop.lpVtbl.COMISMTCInteropGetForWindow(ISmtcInterop, cwWindowMain.hWnd, @IID_ISMTC, @ISmtc);
+            ISmtcInterop.lpVtbl.COMISMTCInteropRelease(ISmtcInterop);
+        end;
+        Smtc.WindowsDeleteString(hString);
+        if ISmtc = NULLPOINTER then break;
+        // 再生・一時停止・停止・次の曲・前の曲のボタンを有効化
+        ISmtc.lpVtbl.COMISMTCPutIsPlayEnabled(ISmtc, 1);
+        ISmtc.lpVtbl.COMISMTCPutIsPauseEnabled(ISmtc, 1);
+        ISmtc.lpVtbl.COMISMTCPutIsStopEnabled(ISmtc, 1);
+        ISmtc.lpVtbl.COMISMTCPutIsNextEnabled(ISmtc, 1);
+        ISmtc.lpVtbl.COMISMTCPutIsPreviousEnabled(ISmtc, 1);
+        ISmtc.lpVtbl.COMISMTCPutIsEnabled(ISmtc, 1);
+        // ボタンの通知を登録
+        SMTCButtonPressedHandler.hWnd := cwWindowMain.hWnd;
+        if ISmtc.lpVtbl.COMISMTCAddButtonPressed(ISmtc, @SMTCButtonPressedHandler, @Smtc.qwToken) <> S_OK then begin
+            ISmtc.lpVtbl.COMISMTCRelease(ISmtc);
+            break;
+        end;
+        // 登録完了
+        Smtc.bUnsupported := false;
+        Smtc.ISmtc := ISmtc;
+        Smtc.dwStatus := SMTC_STATUS_CLOSED;
+        // SMTC の再生状態と曲情報を更新
+        UpdateSMTCDisplay();
+        UpdateSMTCStatus();
+    until true;
+    // 失敗した場合は再試行しないため、COMBASE.DLL を解放
+    if Smtc.bUnsupported and (Smtc.hCombase <> NULL) then begin
+        API_FreeLibrary(Smtc.hCombase);
+        Smtc.hCombase := NULL;
+    end;
+end;
+{$ENDIF}
+
+// ================================================================================
 // SetTabFocus - フォーカス移動
 // ================================================================================
-procedure CWINDOWMAIN.SetTabFocus(hWnd: longword; bNext: longbool);
+procedure CWINDOWMAIN.SetTabFocus(hWnd: nativeword; bNext: longbool);
 var
-    hWndApp: longword;
+    hWndApp: nativeword;
 begin
     hWndApp := cwWindowMain.hWnd;
     if API_GetForegroundWindow() = hWndApp then API_SetFocus(API_GetNextDlgTabItem(hWndApp, hWnd, not bNext));
@@ -11864,7 +12271,7 @@ begin
     // エラーの種類を判別
     case dwCode of
         100..109: sMsg := ERROR_SNESAPU[dwLanguage];
-        110..129: sMsg := ERROR_CHECKSUM[dwLanguage];
+        110..139: sMsg := ERROR_INIT[dwLanguage];
         200..249: sMsg := ERROR_FILE_READ[dwLanguage];
         250..299: sMsg := ERROR_FILE_WRITE[dwLanguage];
         300..599: sMsg := ERROR_DEVICE[dwLanguage];
@@ -11886,7 +12293,7 @@ var
     L: longword;
     pV: ^byte;
     bScript700Exist: longbool;
-    hFile: longword;
+    hFile: nativeword;
     dwReadSize: longword;
     sData: utf8string;
     sExt: utf8string;
@@ -11940,7 +12347,7 @@ begin
     // ID666 フォーマット形式を取得
     GetID666Format(Spc.Hdr);
     // タイトルが存在しない場合、タイトルにファイル名を設定
-    if not bytebool(Spc.Hdr.TagFormat) or not bytebool(Spc.Hdr.Title[0]) then GetFileTitle(sPath, @Spc.Hdr.Title[0]);
+    if (Spc.Hdr.TagFormat = 0) or (Spc.Hdr.Title[0] = NULLCHAR) then GetFileTitle(sPath, @Spc.Hdr.Title[0]);
     // ID666 バイナリフォーマットの場合
     if Spc.Hdr.TagFormat = ID666_BINARY then begin
         // 日付を変換
@@ -11958,14 +12365,14 @@ begin
         // 演奏時間を変換
         I := HdrBin.SongLen;
         if I > 999 then I := 999;
-        if longbool(I) then begin
+        if I <> 0 then begin
             IntToStr(StrData, longword(I), 3);
             API_MoveMemory(@Spc.Hdr.SongLen[0], @StrData, 3);
         end;
         // フェードアウト時間を変換
         I := HdrBin.FadeLen and $FFFFFF;
         if I > 99999 then I := 99999;
-        if longbool(I) then begin
+        if I <> 0 then begin
             IntToStr(StrData, longword(I), 5);
             API_MoveMemory(@Spc.Hdr.FadeLen[0], @StrData, 5);
         end;
@@ -11994,7 +12401,7 @@ begin
         if IsSingleByte(sPath, I, '.') then K := I;
     end;
     // 拡張子がない場合は '.' を補う
-    if longbool(K) then sExt := ''
+    if K <> 0 then sExt := ''
     else begin
         K := L;
         sExt := '.';
@@ -12030,6 +12437,10 @@ begin
     UpdateInfo(false);
     // タイトルを更新
     UpdateTitle(NULL);
+{$IFNDEF NOSMTC}
+    // SMTC の曲情報を更新
+    UpdateSMTCDisplay();
+{$ENDIF}
     // 演奏を開始
     if Status.bPlay then SPCStop(bAutoPlay)
     else if bAutoPlay then SPCPlay(PLAY_TYPE_PLAY);
@@ -12048,7 +12459,7 @@ var
 begin
     // 拡張設定を設定 (dwBit は負数になる場合があるため shl は使わない)
     dwOption := Option.dwOption or OPTION_FLOATOUT;
-    if not longbool(Option.bEarSafe) then dwOption := dwOption or OPTION_NOEARSAFE;
+    if not Option.bEarSafe then dwOption := dwOption or OPTION_NOEARSAFE;
     Apu.SetAPUOption(1, Option.dwChannel, Option.dwBit * 8, Option.dwRate, Option.dwInter, dwOption);
     // 演奏速度を設定
     qwSpeed := Option.dwSpeedBas + longword(int64(Option.dwSpeedBas) * Option.dwSpeedTun div SPEED_100);
@@ -12068,8 +12479,8 @@ begin
     // チャンネルマスク・強制ノイズを設定
     for I := 0 to 7 do begin
         V := Apu.Voices.Voice[I].MixFlag and $FC;
-        if bytebool(Option.dwMute and (1 shl I)) then V := V or $1;
-        if bytebool(Option.dwNoise and (1 shl I)) then V := V or $2;
+        if (Option.dwMute and (1 shl I)) <> 0 then V := V or $1;
+        if (Option.dwNoise and (1 shl I)) <> 0 then V := V or $2;
         Apu.Voices.Voice[I].MixFlag := V;
     end;
 end;
@@ -12084,7 +12495,7 @@ var
     TSPCEx: TTRANSMITSPCEXLPT;
 {$ENDIF}
 {$IFDEF TRANSMITSPCCBK}
-    hSNESAPU: longword;
+    hSNESAPU: nativeword;
     TSPCEx: TTRANSMITSPCEXCALLBACK;
     LoadSPCFile: procedure(pSPCFile: pointer); stdcall;
     TransmitSPCEx: function(table: pointer): longword; stdcall;
@@ -12129,7 +12540,7 @@ begin
         // クリティカルセクションを開始
         API_EnterCriticalSection(@CriticalSectionThread);
         // Script700 で設定されたブレイクポイントを解除
-        for I := 0 to 65535 do if longbool(Status.BreakPoint[I] and $80) then Status.BreakPoint[I] := NULL;
+        for I := 0 to 65535 do if (Status.BreakPoint[I] and $80) <> 0 then Status.BreakPoint[I] := NULL;
 {$IFDEF TIMERTRICK}
         // TimerTrick を設定
         Apu.SetTimerTrick(0, 16661);
@@ -12159,14 +12570,14 @@ begin
         TSPCEx.bScript700 := longbool(Status.Script700.dwProgSize);
         TSPCEx.lptPort := $D050;
         I := Apu.TransmitSPCEx(@TSPCEx);
-        if longbool(I) then cwWindowMain.MessageBox(IntToStr(longint(I)), DEFAULT_TITLE, NULL);
+        if I <> 0 then cwWindowMain.MessageBox(IntToStr(longint(I)), DEFAULT_TITLE, NULL);
         // バッファを解放
         FreeMem(lpBuffer, 768);
 {$ENDIF}
 {$IFDEF TRANSMITSPCCBK}
         // SNESAPU.DLL をロード
         hSNESAPU := API_LoadLibraryEx(StrToPtr(Concat(Status.sCurrentPath, SNESAPU_FILE_3RD)), NULL, LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
-        if longbool(hSNESAPU) then begin
+        if hSNESAPU <> NULL then begin
             // API を検索
             @LoadSPCFile := API_GetProcAddress(hSNESAPU, pchar('LoadSPCFile'));
             @TransmitSPCEx := API_GetProcAddress(hSNESAPU, pchar('TransmitSPCEx'));
@@ -12179,7 +12590,7 @@ begin
             TSPCEx.pCallbackRead := @_CallbackRead;
             TSPCEx.pCallbackWrite := @_CallbackWrite;
             I := TransmitSPCEx(@TSPCEx);
-            if longbool(I) then cwWindowMain.MessageBox(IntToStr(longint(I)), DEFAULT_TITLE, NULL);
+            if I <> 0 then cwWindowMain.MessageBox(IntToStr(longint(I)), DEFAULT_TITLE, NULL);
             // DLL を解放
             API_FreeLibrary(hSNESAPU);
         end;
@@ -12223,7 +12634,7 @@ begin
         // インジケータをリセット
         if not Status.bTimeRepeat then ResetInfo(true);
         // エラーがある場合
-        if longbool(I) then begin
+        if I <> 0 then begin
             // メッセージを表示
             ShowErrMsg(300 + (I and $FF));
         end else if Status.bPlay then begin
@@ -12262,7 +12673,7 @@ var
     I: longint;
     J: longword;
     K: longword;
-    hFile: longword;
+    hFile: nativeword;
     dwWriteSize: longword;
     SPCBuf: TSPC;
     SPCReg: ^TSPCREG;
@@ -12327,7 +12738,7 @@ var
     SPCCache: ^TSPCCACHE;
     SPCOutPortCopy: ^TSPCPORT;
 begin
-    if not longbool(T64Cache) then begin
+    if T64Cache = 0 then begin
         // キャッシュがない場合は最初のバッファを読み込む
         Apu.LoadSPCFile(@Spc);
         T64Count := 0;
@@ -12337,7 +12748,7 @@ begin
         Apu.LoadSPCFile(@SPCCache.Spc);
         API_MoveMemory(Status.Script700.Data, @SPCCache.Script700, SizeOf(TSCRIPT700EX));
         Apu.SPCOutPort.dwPort := SPCCache.SPCOutPort.dwPort;
-        SPCOutPortCopy := pointer(longword(Apu.SPCOutPort) + 8);
+        SPCOutPortCopy := pointer(nativeword(Apu.SPCOutPort) + 8);
         SPCOutPortCopy.dwPort := Apu.SPCOutPort.dwPort;
         Apu.T64Count^ := T64Cache;
         T64Count := T64Cache;
@@ -12374,7 +12785,7 @@ begin
         // 現在位置よりキャッシュ位置の方が近い場合はキャッシュを読み込む
         if T64Cache > T64Count then CacheSeek();
         // キャッシュ位置が経過するまでループ
-        while longbool(Status.dwNextCache) and (Status.dwNextCache < dwTime) do begin
+        while (Status.dwNextCache <> 0) and (Status.dwNextCache < dwTime) do begin
             // 次のキャッシュ位置を経過していない場合
             if Status.dwNextCache > T64Count then begin
                 // シーク時間を計算
@@ -12385,9 +12796,9 @@ begin
                 else if dwTarget <= T64Count then dwFast := 0
                 else dwFast := (dwTarget - T64Count + 63) shr 6 shl 6;
                 // シーク実行
-                if longbool(dwFast) then Apu.SeekAPU(dwFast, 1);
+                if dwFast <> 0 then Apu.SeekAPU(dwFast, 1);
                 Dec(dwSlow, dwFast);
-                if longbool(dwSlow) then Apu.SeekAPU(dwSlow, 0);
+                if dwSlow <> 0 then Apu.SeekAPU(dwSlow, 0);
             end;
             // キャッシュを更新
             Inc(J);
@@ -12408,9 +12819,9 @@ begin
         else if dwTarget <= T64Count then dwFast := 0
         else dwFast := (dwTarget - T64Count + 63) shr 6 shl 6;
         // シーク実行
-        if longbool(dwFast) then Apu.SeekAPU(dwFast, 1);
+        if dwFast <> 0 then Apu.SeekAPU(dwFast, 1);
         Dec(dwSlow, dwFast);
-        if longbool(dwSlow) then Apu.SeekAPU(dwSlow, 0);
+        if dwSlow <> 0 then Apu.SeekAPU(dwSlow, 0);
     end;
     // 無音検出フラグをリセット
     Status.dwMuteTimeout := 0;
@@ -12497,7 +12908,7 @@ begin
             Status.dwAPUFadeTime := Spc.Hdr.dwFadeLen shl 6;
             Status.dwDefaultTimeout := (Spc.Hdr.dwSongLen * 1000 + Spc.Hdr.dwFadeLen + Option.dwWaitTime) shl 6;
         end;
-        if not longbool(Status.dwDefaultTimeout) then Inc(Status.dwDefaultTimeout);
+        if Status.dwDefaultTimeout = 0 then Inc(Status.dwDefaultTimeout);
     end;
     // 演奏時間を使用する場合
     if bDefault or (Option.dwPlayMax > PLAY_MAX_ENDLESS) then begin
@@ -12525,11 +12936,11 @@ var
     WaveOutCaps: TWAVEOUTCAPS;
 begin
     // デバイス一覧を更新する場合
-    if longbool(dwFlag and WAVE_DEVICE_UPDATE_LIST) then begin
+    if (dwFlag and WAVE_DEVICE_UPDATE_LIST) <> 0 then begin
         // デバイスメニューを削除
         for I := 0 to Status.dwDeviceNum - 1 do cmSetupDevice.RemoveItem(MENU_SETUP_DEVICE_BASE + I + 1);
         // デバイス一覧を取得
-        Status.dwDeviceNum := API_waveOutGetNumDevs();
+        Status.dwDeviceNum := Winmm.waveOutGetNumDevs();
         if Status.dwDeviceNum > 32 then Status.dwDeviceNum := 32;
         SetLength(Status.sDeviceName, Status.dwDeviceNum + 1);
         // デバイスを仮選択
@@ -12544,9 +12955,9 @@ begin
             if I < 0 then begin
                 sBuffer := STR_MENU_SETUP_DEVICE_MAPPER[dwLanguage];
             end else begin
-                API_waveOutGetDevCaps(I, @WaveOutCaps, SizeOf(TWAVEOUTCAPS));
+                Winmm.waveOutGetDevCaps(I, @WaveOutCaps, SizeOf(TWAVEOUTCAPS));
                 sBuffer := ChrToStr(WaveOutCaps.szPname);
-                if not longbool(Length(sBuffer)) then sBuffer := STR_MENU_SETUP_DEVICE_UNKNOWN[dwLanguage];
+                if Length(sBuffer) = 0 then sBuffer := STR_MENU_SETUP_DEVICE_UNKNOWN[dwLanguage];
             end;
             Status.sDeviceName[I + 1] := sBuffer;
             // デバイス名を簡略化するため、' (' 以降を削除
@@ -12555,7 +12966,7 @@ begin
                 cmSetupDevice.AppendSeparator();
             end else begin
                 J := IndexOf(sBuffer, ' (');
-                if longbool(J) then sBuffer := Copy(sBuffer, 1, J - 1);
+                if J <> 0 then sBuffer := Copy(sBuffer, 1, J - 1);
                 cmSetupDevice.AppendMenu(MENU_SETUP_DEVICE_BASE + I + 1, Concat('&', char($31 + I), ' : ', sBuffer), true);
             end;
         end;
@@ -12571,7 +12982,7 @@ begin
     if dwDeviceID >= longint(Status.dwDeviceNum) then dwDeviceID := -1;
     Option.dwDeviceID := dwDeviceID;
     // デバイス名を記録
-    if longbool(dwFlag and WAVE_DEVICE_UPDATE_SELECT) then
+    if (dwFlag and WAVE_DEVICE_UPDATE_SELECT) <> 0 then
         if dwDeviceID < 0 then Option.sDeviceName := '' else Option.sDeviceName := Status.sDeviceName[dwDeviceID + 1];
 end;
 
@@ -12590,10 +13001,10 @@ begin
     dwLanguage := Status.dwLanguage;
     // 情報を作成
     sInfo := STR_INFO_TITLE;
-    if not bytebool(Spc.Hdr.Title[0]) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
+    if Spc.Hdr.Title[0] = NULLCHAR then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
     else sInfo := Concat(sInfo, AnsiToStr(Spc.Hdr.Title));
     sInfo := Concat(sInfo, CRLF, STR_INFO_GAME);
-    if not bytebool(Spc.Hdr.TagFormat) or not bytebool(Spc.Hdr.Game[0]) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
+    if (Spc.Hdr.TagFormat = 0) or (Spc.Hdr.Game[0] = NULLCHAR) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
     else sInfo := Concat(sInfo, AnsiToStr(Spc.Hdr.Game));
     sInfo := Concat(sInfo, CRLF, 'Time     :  :  :  .');
     case Option.dwInfo of
@@ -12638,23 +13049,23 @@ begin
         end;
         INFO_SPC_1: begin
             sInfo := Concat(sInfo, CRLF, 'Artist   : ');
-            if not bytebool(Spc.Hdr.TagFormat) or not bytebool(Spc.Hdr.Artist[0]) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
+            if (Spc.Hdr.TagFormat = 0) or (Spc.Hdr.Artist[0] = NULLCHAR) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
             else sInfo := Concat(sInfo, AnsiToStr(Spc.Hdr.Artist));
             sInfo := Concat(sInfo, CRLF, 'Dumper   : ');
-            if not bytebool(Spc.Hdr.TagFormat) or not bytebool(Spc.Hdr.Dumper[0]) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
+            if (Spc.Hdr.TagFormat = 0) or (Spc.Hdr.Dumper[0] = NULLCHAR) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
             else sInfo := Concat(sInfo, AnsiToStr(Spc.Hdr.Dumper));
             sInfo := Concat(sInfo, CRLF, 'Date     : ');
-            if not bytebool(Spc.Hdr.TagFormat) or not bytebool(Spc.Hdr.Date[0]) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
+            if (Spc.Hdr.TagFormat = 0) or (Spc.Hdr.Date[0] = NULLCHAR) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
             else sInfo := Concat(sInfo, AnsiToStr(Spc.Hdr.Date));
             sInfo := Concat(sInfo, CRLF, 'Comment  : ');
-            if not bytebool(Spc.Hdr.TagFormat) or not bytebool(Spc.Hdr.Comment[0]) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
+            if (Spc.Hdr.TagFormat = 0) or (Spc.Hdr.Comment[0] = NULLCHAR) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
             else sInfo := Concat(sInfo, AnsiToStr(Spc.Hdr.Comment));
             sInfo := Concat(sInfo, CRLF, 'PlayTime : ');
-            if not bytebool(Spc.Hdr.TagFormat) or not longbool(Spc.Hdr.dwSongLen) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
+            if (Spc.Hdr.TagFormat = 0) or (Spc.Hdr.dwSongLen = 0) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
             else begin
                 sBuffer := IntToStr(Spc.Hdr.dwSongLen);
                 sInfo := Concat(sInfo, sBuffer, STR_MENU_SETUP_SEC2[dwLanguage], StringOfChar(' ', 10 - Length(sBuffer)));
-                if not longbool(Spc.Hdr.dwFadeLen) then sInfo := Concat(sInfo, '(No Fadeout)')
+                if Spc.Hdr.dwFadeLen = 0 then sInfo := Concat(sInfo, '(No Fadeout)')
                 else sInfo := Concat(sInfo, 'FadeTime : ', IntToStr(Spc.Hdr.dwFadeLen), STR_MENU_SETUP_MSEC[dwLanguage]);
             end;
         end;
@@ -12671,13 +13082,13 @@ begin
                 ID666_TEXT: sInfo := Concat(sInfo, 'ID666 Text Format');
                 ID666_BINARY: sInfo := Concat(sInfo, 'ID666 Binary Format');
             end;
-            if not bytebool(Spc.Hdr.TagFormat) then sBuffer := STR_INFO_UNKNOWN
+            if Spc.Hdr.TagFormat = 0 then sBuffer := STR_INFO_UNKNOWN
             else case Spc.Hdr.Emulator and $F of
                 $0: sBuffer := STR_INFO_UNKNOWN;
                 $1: sBuffer := 'ZSNES';
                 $2: sBuffer := 'Snes9x';
                 $3: sBuffer := 'ZST2SPC';
-                $4: sBuffer := 'etc.';
+                $4: sBuffer := 'Other';
                 $5: sBuffer := 'SNEShout';
                 $6: sBuffer := 'ZSNES/W';
                 $7: sBuffer := 'Snes9xpp';
@@ -12732,6 +13143,10 @@ begin
     end;
     Status.bChangePlay := bUp;
     Status.bChangeShift := bDown;
+{$IFNDEF NOSMTC}
+    // SMTC の再生状態を更新
+    UpdateSMTCStatus();
+{$ENDIF}
     // 設定メニューを更新
     for I := -1 to Status.dwDeviceNum - 1 do begin
         cmSetupDevice.SetMenuCheck(MENU_SETUP_DEVICE_BASE + I + 1, Option.dwDeviceID = I);
@@ -12768,7 +13183,7 @@ begin
         cmSetupMute.SetMenuCheck(MENU_SETUP_MUTE_BASE + I, longbool(Option.dwMute and (1 shl I)));
         cmSetupNoise.SetMenuCheck(MENU_SETUP_NOISE_BASE + I, longbool(Option.dwNoise and (1 shl I)));
     end;
-    for I := 0 to MENU_SETUP_OPTION_SIZE - 1 do if longbool(MENU_SETUP_OPTION_VALUE[I]) then
+    for I := 0 to MENU_SETUP_OPTION_SIZE - 1 do if MENU_SETUP_OPTION_VALUE[I] <> 0 then
         cmSetupOption.SetMenuCheck(MENU_SETUP_OPTION_BASE + I, longbool(Option.dwOption and MENU_SETUP_OPTION_VALUE[I]));
     cmSetupTime.SetMenuCheck(MENU_SETUP_TIME_DISABLE, Option.dwPlayMax = PLAY_MAX_ENDLESS);
     cmSetupTime.SetMenuCheck(MENU_SETUP_TIME_ID666, Option.dwPlayMax = PLAY_MAX_ID666);
@@ -12791,6 +13206,7 @@ begin
         cmSetupPriority.SetMenuCheck(MENU_SETUP_PRIORITY_BASE + I, Option.dwPriority = MENU_SETUP_PRIORITY_VALUE[I]);
     cmSetupOthers.SetMenuCheck(MENU_SETUP_TOPMOST, Option.bTopMost);
     cmSetupOthers.SetMenuCheck(MENU_SETUP_NOSLEEP, Option.dwNoSleep = NOSLEEP_DISPLAY);
+    cmSetupOthers.SetMenuCheck(MENU_SETUP_MEDIAKEY, Option.bMediaKey);
     // ボタンを更新
     for I := 0 to 7 do begin
         cwCheckTrack[I].SendMessage(BM_SETCHECK, 1 - (Option.dwMute and (1 shl I)) shr I);
@@ -12803,7 +13219,7 @@ begin
     cwButtonBack.SetWindowEnable(bUp);
     cwButtonNext.SetWindowEnable(bUp);
     // プレイリストメニューを更新
-    if not longbool(dwCount) then begin
+    if dwCount = 0 then begin
         bUp := false;
         bDown := false;
         bDelete := false;
@@ -12837,6 +13253,87 @@ begin
     if not API_IsWindowEnabled(API_GetFocus()) then SetTabFocus(API_GetFocus(), true);
 end;
 
+{$IFNDEF NOSMTC}
+// ================================================================================
+// UpdateSMTCDisplay - SMTC の曲情報を更新
+// ================================================================================
+procedure CWINDOWMAIN.UpdateSMTCDisplay();
+var
+    ISmtcDisplayUpdater: ^TISMTCDISPLAYUPDATER;
+    IMusicDisplayProperties: ^TIMUSICDISPLAYPROPERTIES;
+    hTitle: nativeword;
+    hArtist: nativeword;
+
+function CreateString(var C: array of char; bEnable: longbool): nativeword;
+var
+    wsValue: widestring;
+begin
+    result := NULL;
+    if not bEnable or (C[0] = NULLCHAR) then exit;
+    wsValue := widestring(AnsiToStr(C));
+    if Smtc.WindowsCreateString(pwidechar(wsValue), Length(wsValue), @result) <> S_OK then result := NULL;
+end;
+
+function CreateTextString(const S: utf8string): nativeword;
+var
+    wsValue: widestring;
+begin
+    result := NULL;
+    wsValue := widestring(S);
+    if Smtc.WindowsCreateString(pwidechar(wsValue), Length(wsValue), @result) <> S_OK then result := NULL;
+end;
+
+begin
+    // SMTC が登録されていない場合は終了
+    if Smtc.ISmtc = NULLPOINTER then exit;
+    // 表示の更新インターフェイスを取得
+    ISmtcDisplayUpdater := NULLPOINTER;
+    if Smtc.ISmtc.lpVtbl.COMISMTCGetDisplayUpdater(Smtc.ISmtc, @ISmtcDisplayUpdater) <> S_OK then exit;
+    if ISmtcDisplayUpdater = NULLPOINTER then exit;
+    // 種類を音楽に設定
+    ISmtcDisplayUpdater.lpVtbl.COMISMTCDisplayUpdaterPutType(ISmtcDisplayUpdater, SMTC_PLAYBACK_TYPE_MUSIC);
+    // 曲名、ゲーム名を設定 (SPC がロードされていない場合は、アプリ名・バージョンを設定)
+    IMusicDisplayProperties := NULLPOINTER;
+    if (ISmtcDisplayUpdater.lpVtbl.COMISMTCDisplayUpdaterGetMusicProperties(ISmtcDisplayUpdater, @IMusicDisplayProperties) = S_OK) and (IMusicDisplayProperties <> NULLPOINTER) then begin
+        if Status.bOpen then begin
+            hTitle := CreateString(Spc.Hdr.Title, true);
+            hArtist := CreateString(Spc.Hdr.Game, bytebool(Spc.Hdr.TagFormat));
+        end else begin
+            hTitle := CreateTextString(DEFAULT_TITLE);
+            hArtist := CreateTextString(Concat('v', SPCPLAY_VERSION));
+        end;
+        IMusicDisplayProperties.lpVtbl.COMIMusicDisplayPropertiesPutTitle(IMusicDisplayProperties, hTitle);
+        IMusicDisplayProperties.lpVtbl.COMIMusicDisplayPropertiesPutArtist(IMusicDisplayProperties, hArtist);
+        Smtc.WindowsDeleteString(hTitle);
+        Smtc.WindowsDeleteString(hArtist);
+        IMusicDisplayProperties.lpVtbl.COMIMusicDisplayPropertiesRelease(IMusicDisplayProperties);
+    end;
+    // 表示を更新
+    ISmtcDisplayUpdater.lpVtbl.COMISMTCDisplayUpdaterUpdate(ISmtcDisplayUpdater);
+    ISmtcDisplayUpdater.lpVtbl.COMISMTCDisplayUpdaterRelease(ISmtcDisplayUpdater);
+end;
+
+// ================================================================================
+// UpdateSMTCStatus - SMTC の再生状態を更新
+// ================================================================================
+procedure CWINDOWMAIN.UpdateSMTCStatus();
+var
+    dwStatus: longword;
+begin
+    // SMTC が登録されていない場合は終了
+    if Smtc.ISmtc = NULLPOINTER then exit;
+    // 再生状態を取得
+    if not Status.bPlay then dwStatus := SMTC_STATUS_STOPPED
+    else if Status.bPause then dwStatus := SMTC_STATUS_PAUSED
+    else dwStatus := SMTC_STATUS_PLAYING;
+    // 変化していない場合は終了
+    if dwStatus = Smtc.dwStatus then exit;
+    // 再生状態を通知
+    Smtc.dwStatus := dwStatus;
+    Smtc.ISmtc.lpVtbl.COMISMTCPutPlaybackStatus(Smtc.ISmtc, dwStatus);
+end;
+{$ENDIF}
+
 // ================================================================================
 // UpdateTitle - タイトル表示
 // ================================================================================
@@ -12860,12 +13357,8 @@ var
 begin
     // タイトルを更新しない場合は終了
     // オプション操作のフラグを設定
-    if not longbool(Status.dwTitle) then exit;
-{$IFDEF FREEPASCAL}
-    if not (not longbool(dwFlag) or not longbool(Option.dwTimerOptionDisplay)) then begin
-{$ELSE}
-    if longbool(dwFlag) and longbool(Option.dwTimerOptionDisplay) then begin
-{$ENDIF}
+    if Status.dwTitle = 0 then exit;
+    if (dwFlag <> 0) and (Option.dwTimerOptionDisplay <> 0) then begin
         API_SetTimer(cwWindowMain.hWnd, TIMER_ID_OPTION_DISPLAY, Option.dwTimerOptionDisplay, NULLPOINTER);
         Status.dwTitle := (Status.dwTitle and TITLE_ALWAYS_FLAG) or dwFlag;
     end;
@@ -12875,7 +13368,7 @@ begin
     sInfo := '';
     dwInfo := Status.dwTitle and not TITLE_ALWAYS_FLAG;
     // オプションが変更された場合
-    if longbool(dwInfo) then begin
+    if dwInfo <> 0 then begin
         sInfo := Concat(sInfo, TITLE_INFO_HEADER[dwLanguage]);
         case dwInfo of
             TITLE_INFO_SEPARATE: sInfo := Concat(sInfo, TITLE_INFO_SEPARATE_HEADER[dwLanguage], IntToStr(Status.dwInfo),
@@ -12890,8 +13383,8 @@ begin
                 sInfo := Concat(sInfo, TITLE_INFO_SEEK_HEADER[dwLanguage]);
                 if Status.dwInfo >= 0 then sInfo := Concat(sInfo, TITLE_INFO_PLUS[dwLanguage])
                 else sInfo := Concat(sInfo, TITLE_INFO_MINUS[dwLanguage]);
-                if longbool(Abs(Status.dwInfo) mod 1000) then sInfo := Concat(sInfo, IntToStr(Abs(Status.dwInfo)), STR_MENU_SETUP_MSEC[dwLanguage])
-                else sInfo := Concat(sInfo, IntToStr(Abs(Status.dwInfo) div 1000), STR_MENU_SETUP_SEC1[dwLanguage]);
+                if (Abs(Status.dwInfo) mod 1000) <> 0 then sInfo := Concat(sInfo, IntToStr(Abs(Status.dwInfo)), STR_MENU_SETUP_MSEC[dwLanguage])
+                else sInfo := Concat(sInfo, IntToStr(longint(Abs(Status.dwInfo) div 1000)), STR_MENU_SETUP_SEC1[dwLanguage]);
                 if Option.bSeekAsync and (Option.dwSpeedBas <> 65536) then sInfo := Concat(sInfo, TITLE_INFO_MULTIPLE[dwLanguage],
                     IntToStr(GetPercentOfSpeed()), TITLE_INFO_PERCENT[dwLanguage]);
             end;
@@ -12900,15 +13393,11 @@ begin
     // SPC が開かれている場合
     end else if Status.bOpen then begin
         // 最小化している場合
-        if longbool(Status.dwTitle and TITLE_MINIMIZE) then begin
+        if (Status.dwTitle and TITLE_MINIMIZE) <> 0 then begin
             // SPC のタイトルを追加
-            if not bytebool(Spc.Hdr.Title[0]) then sInfo := Concat(sInfo, TITLE_NAME_UNKNOWN)
+            if Spc.Hdr.Title[0] = NULLCHAR then sInfo := Concat(sInfo, TITLE_NAME_UNKNOWN)
             else sInfo := Concat(sInfo, AnsiToStr(Spc.Hdr.Title));
-{$IFDEF FREEPASCAL}
-            if not (not bytebool(Spc.Hdr.TagFormat) or not bytebool(Spc.Hdr.Game[0])) then
-{$ELSE}
-            if bytebool(Spc.Hdr.TagFormat) and bytebool(Spc.Hdr.Game[0]) then
-{$ENDIF}
+            if (Spc.Hdr.TagFormat <> 0) and (Spc.Hdr.Game[0] <> NULLCHAR) then
                 sInfo := Concat(sInfo, TITLE_NAME_SEPARATOR[dwLanguage], AnsiToStr(Spc.Hdr.Game));
             sInfo := Concat(sInfo, TITLE_NAME_HEADER[dwLanguage], Status.sSPCName, TITLE_NAME_FOOTER[dwLanguage],
                 TITLE_MAIN_HEADER[dwLanguage]);
@@ -12941,11 +13430,11 @@ begin
     // デバイスをリセット
     WaveReset(bForce);
     // サウンドバッファを解放
-    for I := 0 to Option.dwBufferNum - 1 do API_waveOutUnprepareHeader(Wave.dwHandle, @Wave.Header[I], SizeOf(TWAVEHDR));
+    for I := 0 to Option.dwBufferNum - 1 do Winmm.waveOutUnprepareHeader(Wave.dwHandle, @Wave.Header[I], SizeOf(TWAVEHDR));
     // デバイスをクローズ
-    if longbool(API_waveOutClose(Wave.dwHandle)) then API_Sleep(50)
+    if Winmm.waveOutClose(Wave.dwHandle) <> 0 then API_Sleep(50)
     // デバイスが完全にクローズされるまで待機
-    else while not longbool(Status.dwThreadStatus and WAVE_THREAD_DEVICE_CLOSED) do API_Sleep(16);
+    else while (Status.dwThreadStatus and WAVE_THREAD_DEVICE_CLOSED) = 0 do API_Sleep(16);
     Status.dwThreadStatus := Status.dwThreadStatus xor WAVE_THREAD_DEVICE_CLOSED;
     // ハンドルを初期化
     Wave.dwHandle := 0;
@@ -13024,11 +13513,11 @@ begin
         WaveFormat(I);
         // デバイスをオープン
         for J := 0 to WAVE_FORMAT_TYPE_SIZE - 1 do begin
-            result := API_waveOutOpen(@Wave.dwHandle, Option.dwDeviceID, @Wave.Format, Status.dwThreadID, NULL,
+            result := Winmm.waveOutOpen(@Wave.dwHandle, Option.dwDeviceID, @Wave.Format, Status.dwThreadID, NULL,
                 WAVE_FORMAT_TYPE_ARRAY[J] or CALLBACK_THREAD);
-            if not longbool(result) then break;
+            if result = 0 then break;
         end;
-        if not longbool(result) then break;
+        if result = 0 then break;
     end;
     // フラグを設定
     Status.dwWaveMessage := WAVE_MESSAGE_MAX_COUNT;
@@ -13037,7 +13526,7 @@ begin
     // デバイスのオープンに失敗した場合は終了
     if not Status.bPlay then exit;
     // デバイスが完全にオープンされるまで待機
-    while not longbool(Status.dwThreadStatus and WAVE_THREAD_DEVICE_OPENED) do API_Sleep(16);
+    while (Status.dwThreadStatus and WAVE_THREAD_DEVICE_OPENED) = 0 do API_Sleep(16);
     Status.dwThreadStatus := Status.dwThreadStatus xor WAVE_THREAD_DEVICE_OPENED;
     // サウンドバッファを準備
     for I := 0 to Option.dwBufferNum - 1 do begin
@@ -13045,7 +13534,7 @@ begin
         API_ZeroMemory(WaveHdr, SizeOf(TWAVEHDR));
         WaveHdr.lpData := Wave.lpData[I];
         WaveHdr.dwBufferLength := Wave.dwBufSize;
-        API_waveOutPrepareHeader(Wave.dwHandle, WaveHdr, SizeOf(TWAVEHDR));
+        Winmm.waveOutPrepareHeader(Wave.dwHandle, WaveHdr, SizeOf(TWAVEHDR));
     end;
 end;
 
@@ -13063,7 +13552,7 @@ begin
         // フラグを設定
         Status.bPause := true;
         // 一時停止
-        API_waveOutPause(Wave.dwHandle);
+        Winmm.waveOutPause(Wave.dwHandle);
         // 成功
         result := true;
     end;
@@ -13086,6 +13575,7 @@ var
     T64Count: longword;
     T64Cache: longword;
     dwSrcDir: longword;
+    dwSrcSize: longword;
     WaveHdr: ^TWAVEHDR;
     ApuData: ^TAPUDATA;
     DspReg: ^TDSPREG;
@@ -13116,12 +13606,11 @@ begin
 {$IFDEF EMUSAMPLES}
             Apu.EmuAPU(lpBuffer, Wave.dwEmuSize, 1);
 {$ELSE}
-            K := longword(Apu.EmuAPU(lpBuffer, Wave.dwEmuSize, 0));
-            WaveHdr.dwBufferLength := K - longword(lpBuffer);
+            WaveHdr.dwBufferLength := nativeword(Apu.EmuAPU(lpBuffer, Wave.dwEmuSize, 0)) - nativeword(lpBuffer);
 {$ENDIF}
         end;
         // バッファをデバイスに転送
-        if longbool(API_waveOutWrite(Wave.dwHandle, WaveHdr, SizeOf(TWAVEHDR))) then begin
+        if (Winmm.waveOutWrite(Wave.dwHandle, WaveHdr, SizeOf(TWAVEHDR))) <> 0 then begin
             // すでに再試行済みの場合は終了
             if Status.bPause then exit;
             // フラグを設定
@@ -13137,10 +13626,11 @@ begin
         ApuData.SPCOutPort.dwPort := Apu.SPCOutPort.dwPort;
         dwSrcDir := Apu.DspReg.SourceDirectory shl 8;
         if dwSrcDir > $10000 - SizeOf(TSPCSRCADDRS) then begin
-            API_MoveMemory(@ApuData.SPCSrcAddrs, pointer(longword(Apu.Ram) or dwSrcDir), $10000 - dwSrcDir);
-            API_MoveMemory(pointer(longword(@ApuData.SPCSrcAddrs) + $10000 - dwSrcDir), pointer(Apu.Ram),
-                dwSrcDir + SizeOf(TSPCSRCADDRS) - $10000);
-        end else ApuData.SPCSrcAddrs := TSPCSRCADDRS(pointer(longword(Apu.Ram) or dwSrcDir)^);
+            // RAM の終端をまたぐ場合は、終端までと先頭からの 2 回に分けてコピー
+            dwSrcSize := $10000 - dwSrcDir;
+            API_MoveMemory(@ApuData.SPCSrcAddrs, pointer(nativeword(Apu.Ram) or dwSrcDir), dwSrcSize);
+            API_MoveMemory(pointer(nativeword(@ApuData.SPCSrcAddrs) + dwSrcSize), pointer(Apu.Ram), SizeOf(TSPCSRCADDRS) - dwSrcSize);
+        end else ApuData.SPCSrcAddrs := TSPCSRCADDRS(pointer(nativeword(Apu.Ram) or dwSrcDir)^);
         ApuData.SPC700Reg := Apu.SPC700Reg^;
         ApuData.T64Count := Apu.T64Count^;
         ApuData.DspReg := Apu.DspReg^;
@@ -13154,24 +13644,24 @@ begin
         Wave.dwIndex := dwIndex;
     end;
     // インジケータを描画しない場合は終了
-    if longbool(dwFlag and WAVE_PROC_NO_GRAPH) then exit;
+    if (dwFlag and WAVE_PROC_NO_GRAPH) <> 0 then exit;
     // バッファを設定
     ApuData := @Wave.Apu[dwIndex];
     DspReg := @ApuData.DspReg;
     T64Count := ApuData.T64Count;
     T64Cache := Apu.T64Count^;
     // 情報を更新
-    if (longbool(Option.dwDrawInfo and DRAW_INFO_ALWAYS) or longbool(Status.dwTitle and TITLE_NORMAL)) then begin
+    if (((Option.dwDrawInfo and DRAW_INFO_ALWAYS) <> 0) or ((Status.dwTitle and TITLE_NORMAL) <> 0)) then begin
         // クリティカルセクションを開始
         API_EnterCriticalSection(@CriticalSectionStatic);
         // インジケータを描画
-        if (longbool(Option.dwDrawInfo and DRAW_INFO_ALWAYS) or longbool(Status.dwReady and READY_ACTIVE))
-            and not longbool(Status.dwRedrawInfo and REDRAW_LOCK_READY) then DrawInfo(ApuData, bWave);
+        if (((Option.dwDrawInfo and DRAW_INFO_ALWAYS) <> 0) or ((Status.dwReady and READY_ACTIVE) <> 0))
+            and ((Status.dwRedrawInfo and REDRAW_LOCK_READY) = 0) then DrawInfo(ApuData, bWave);
         // クリティカルセクションを終了
         API_LeaveCriticalSection(@CriticalSectionStatic);
     end;
     // キャッシュを保存する時間になった場合
-    if bWave and Status.bWaveWrite and longbool(Status.dwNextCache) and (T64Cache >= Status.dwNextCache) then begin
+    if bWave and Status.bWaveWrite and (Status.dwNextCache <> 0) and (T64Cache >= Status.dwNextCache) then begin
         // キャッシュするバッファの位置を取得
         J := 0;
         for I := 0 to Option.dwCacheNum - 1 do if T64Cache >= Status.SPCCache[I].Spc.Hdr.dwFadeLen then J := I;
@@ -13180,7 +13670,7 @@ begin
     end;
     // タイムアウトが発生していない場合
     // 初期化中以外、かつ音声出力中、かつタイムアウト処理中以外、かつ（区間リピート設定済み、またはエンドレス以外）
-    if not bInit and bWave and longbool(Status.dwNextTimeout) and (Status.bTimeRepeat or (Option.dwPlayMax > PLAY_MAX_ENDLESS)) then begin
+    if not bInit and bWave and (Status.dwNextTimeout <> 0) and (Status.bTimeRepeat or (Option.dwPlayMax > PLAY_MAX_ENDLESS)) then begin
         // パラメータ初期化
         J := 0;
         K := 0;
@@ -13194,25 +13684,21 @@ begin
         if Status.bNextDefault then begin
             for I := 0 to 7 do begin
                 DspVoice := @DspReg.Voice[I];
-{$IFDEF FREEPASCAL}
-                if not (not bytebool(DspVoice.VolumeLeft or DspVoice.VolumeRight) or not bytebool(DspVoice.CurrentEnvelope)) then begin
-{$ELSE}
-                if bytebool(DspVoice.VolumeLeft or DspVoice.VolumeRight) and bytebool(DspVoice.CurrentEnvelope) then begin
-{$ENDIF}
+                if ((DspVoice.VolumeLeft or DspVoice.VolumeRight) <> 0) and (DspVoice.CurrentEnvelope <> 0) then begin
                     K := 1;
                     break;
                 end;
             end;
-            if longbool(Status.dwMuteCounter or K) then begin
+            if (Status.dwMuteCounter or K) <> 0 then begin
                 Status.dwMuteTimeout := 0;
-                if longbool(Status.dwMuteCounter) then Dec(Status.dwMuteCounter);
+                if Status.dwMuteCounter <> 0 then Dec(Status.dwMuteCounter);
             end else begin
-                if not longbool(Status.dwMuteTimeout) then Status.dwMuteTimeout := T64Count + (Option.dwNextTime shl 6);
+                if Status.dwMuteTimeout = 0 then Status.dwMuteTimeout := T64Count + (Option.dwNextTime shl 6);
                 if T64Count >= Status.dwMuteTimeout then J := 1;
             end;
         end;
         // 次の曲を演奏する場合
-        if longbool(J) then begin
+        if J <> 0 then begin
             // 初期化 (タイムアウトを設定)
             Status.dwNextTimeout := 0;
             // デッドロックを防止するため、ウィンドウメッセージを送信
@@ -13251,12 +13737,12 @@ begin
     // アイドルまでのカウントを設定
     Status.dwThreadIdle := Option.dwBufferNum;
     // デバイスをリセット
-    dwResult := API_waveOutReset(Wave.dwHandle);
+    dwResult := Winmm.waveOutReset(Wave.dwHandle);
     // クリティカルセクションを終了
     API_LeaveCriticalSection(@CriticalSectionThread);
     // デバイスがアイドル状態になるまで待機
-    if bForce or longbool(dwResult) then API_Sleep(50)
-    else while longbool(Status.dwThreadIdle) do API_Sleep(16);
+    if bForce or (dwResult <> 0) then API_Sleep(50)
+    else while Status.dwThreadIdle <> 0 do API_Sleep(16);
     // インジケータをクリア
     for I := 0 to Option.dwBufferNum - 1 do API_ZeroMemory(@Wave.Apu[I], SizeOf(TAPUDATA));
 {$IFDEF SPCBPMTEST}
@@ -13282,7 +13768,7 @@ begin
         // フラグを設定
         Status.bPause := false;
         // 一時停止を解除
-        API_waveOutRestart(Wave.dwHandle);
+        Winmm.waveOutRestart(Wave.dwHandle);
         // 成功
         result := true;
     end;
@@ -13293,14 +13779,14 @@ end;
 // ================================================================================
 // WaveSave - WAVE ファイルの保存
 // ================================================================================
-function CWINDOWMAIN.WaveSave(const sPath: utf8string; bShift: longbool; bQuiet: longbool; hError: longword): longbool;
+function CWINDOWMAIN.WaveSave(const sPath: utf8string; bShift: longbool; bQuiet: longbool; hError: nativeword): longbool;
 var
     dwLanguage: longword;
     bConsole: longbool;
     bCancel: longbool;
     sInfo: utf8string;
     sBuffer: utf8string;
-    hOutput: longword;
+    hOutput: nativeword;
 
 function GetMBString(dwSize: longword): utf8string;
 var
@@ -13378,7 +13864,7 @@ var
     J: longword;
     K: longword;
     sWAVFile: utf8string;
-    hFile: longword;
+    hFile: nativeword;
     dwWaveL: longword;
     dwWaveB: longword;
     dwSizeB: longword;
@@ -13397,7 +13883,7 @@ begin
     // 初期化
     result := false;
     dwLanguage := Status.dwLanguage;
-    bConsole := longbool(hError);
+    bConsole := hError <> NULL;
     bCancel := false;
     // コンソールモードの場合、標準出力のハンドルを取得
     if bConsole then hOutput := API_GetStdHandle(STD_OUTPUT_HANDLE);
@@ -13410,10 +13896,10 @@ begin
         MB_ICONQUESTION or MB_YESNO or MB_DEFBUTTON2) <> IDYES then exit;
     // 情報を作成
     sInfo := STR_INFO_TITLE;
-    if not bytebool(Spc.Hdr.Title[0]) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
+    if Spc.Hdr.Title[0] = NULLCHAR then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
     else sInfo := Concat(sInfo, AnsiToStr(Spc.Hdr.Title));
     sInfo := Concat(sInfo, CRLF, STR_INFO_GAME);
-    if not bytebool(Spc.Hdr.TagFormat) or not bytebool(Spc.Hdr.Game[0]) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
+    if (Spc.Hdr.TagFormat = 0) or (Spc.Hdr.Game[0] = NULLCHAR) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
     else sInfo := Concat(sInfo, AnsiToStr(Spc.Hdr.Game));
     sInfo := Concat(sInfo, CRLF, 'SPC File : ', Status.sSPCName, CRLF, 'WAV File : ', CRLF, CRLF);
     // 情報を出力
@@ -13476,12 +13962,12 @@ begin
         end;
     end;
     dwSizeH := 16;
-    if wordbool(Wave.Format.cbSize) then Inc(dwSizeH, Wave.Format.cbSize + 2);
+    if Wave.Format.cbSize <> 0 then Inc(dwSizeH, Wave.Format.cbSize + 2);
     dwSizeP := dwSizeH + 28; // "RIFF" + 4 + "WAVE" + "fmt " + 4 + HEADER + "data" + 4
     // 無音のサイズを計算
     dwWaveL := Option.dwWaveBlank; // 最初の無音時間
     dwBlank := 0;
-    if (dwWaveL < $80000000) and not longbool(Option.dwMute and $FF) then begin
+    if (dwWaveL < $80000000) and ((Option.dwMute and $FF) = 0) then begin
         Inc(dwWaveL, dwWaveL mod 100); // 間隔調整
         dwBlank := dwWaveL div 100;
     end;
@@ -13511,7 +13997,7 @@ begin
         FILE_ATTRIBUTE_NORMAL or FILE_FLAG_SEQUENTIAL_SCAN, NULL);
     // ファイルのオープンに失敗した場合はメッセージを表示して終了
     if hFile = INVALID_HANDLE_VALUE then begin
-        if bConsole then StdErr(Concat('[ERROR] Writing WAVE file is failed.', CRLF))
+        if bConsole then StdErr(Concat('[ERROR] Failed to write the WAVE file.', CRLF))
         else ShowErrMsg(252);
         exit;
     end;
@@ -13525,10 +14011,10 @@ begin
     sWAVFile := Copy(sPath, J + 1, Length(sPath));
     // 情報を作成
     sInfo := STR_INFO_TITLE;
-    if not bytebool(Spc.Hdr.Title[0]) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
+    if Spc.Hdr.Title[0] = NULLCHAR then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
     else sInfo := Concat(sInfo, AnsiToStr(Spc.Hdr.Title));
     sInfo := Concat(sInfo, CRLF, STR_INFO_GAME);
-    if not bytebool(Spc.Hdr.TagFormat) or not bytebool(Spc.Hdr.Game[0]) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
+    if (Spc.Hdr.TagFormat = 0) or (Spc.Hdr.Game[0] = NULLCHAR) then sInfo := Concat(sInfo, STR_INFO_UNKNOWN)
     else sInfo := Concat(sInfo, AnsiToStr(Spc.Hdr.Game));
     sInfo := Concat(sInfo, CRLF, 'SPC File : ', Status.sSPCName, CRLF, 'WAV File : ', sWAVFile, CRLF, CRLF);
     // 情報を出力
@@ -13555,25 +14041,25 @@ begin
     // 最初の無音を出力
     if Option.dwBit = BIT_8 then API_FillMemory(lpData, dwSizeB, $80)
     else API_ZeroMemory(lpData, dwSizeB);
-    if longbool(dwBlank) then for I := 0 to dwBlank - 1 do begin
+    if dwBlank <> 0 then for I := 0 to dwBlank - 1 do begin
         API_WriteFile(hFile, lpData, dwSizeB, @dwSizeT, NULLPOINTER);
         Inc(dwSizeP, dwSizeB);
     end;
     // WAVE データを出力
     dwPCent := $FFFFFFFF;
     dwSizeL := dwSizeP; // 最後のポインタ、現在のポインタ
-    if (Option.dwWaveBlank >= 0) and not longbool(Option.dwMute and $FF) then dwSizeT := 0 else dwSizeT := 1;
+    if (Option.dwWaveBlank >= 0) and ((Option.dwMute and $FF) = 0) then dwSizeT := 0 else dwSizeT := 1;
     for I := 0 to dwCount - 1 do begin
         // 新しいバッファを取得
         Apu.VolumeMaxLeft^ := 0;
         Apu.VolumeMaxRight^ := 0;
         Apu.EmuAPU(lpData, dwWaveB, 1);
         // 無音を検出
-        if not longbool(dwSizeT) then begin
+        if dwSizeT = 0 then begin
             if (Apu.VolumeMaxLeft^ >= MIN_WAVE_LEVEL) or (Apu.VolumeMaxRight^ >= MIN_WAVE_LEVEL) then Inc(dwSizeT);
         end;
         // ファイルに出力
-        if longbool(dwSizeT) then begin
+        if dwSizeT <> 0 then begin
             API_WriteFile(hFile, lpData, dwSizeB, @dwSizeT, NULLPOINTER);
             Inc(dwSizeP, dwSizeB);
             if (Apu.VolumeMaxLeft^ >= MIN_WAVE_LEVEL) or (Apu.VolumeMaxRight^ >= MIN_WAVE_LEVEL) then dwSizeL := dwSizeP;
@@ -13664,18 +14150,18 @@ var
     J: longint;
 begin
     // 一時停止
-    API_waveOutPause(Wave.dwHandle);
+    Winmm.waveOutPause(Wave.dwHandle);
     // バッファ転送
     J := Option.dwBufferNum - 1;
     for I := 0 to J do WaveProc((J - I) or WAVE_PROC_WRITE_WAVE or WAVE_PROC_WRITE_INIT);
     // 演奏開始
-    API_waveOutRestart(Wave.dwHandle);
+    Winmm.waveOutRestart(Wave.dwHandle);
 end;
 
 // ================================================================================
 // WindowProc - メッセージ割込
 // ================================================================================
-function CWINDOWMAIN.WindowProc(hWnd: longword; msg: longword; wParam: longword; lParam: longword; var dwDef: longword): longword;
+function CWINDOWMAIN.WindowProc(hWnd: nativeword; msg: longword; wParam: nativeword; lParam: nativeword; var dwDef: longword): nativeword;
 
 procedure SetSPCTime();
 begin
@@ -13693,17 +14179,6 @@ begin
     Status.dwStartTime := 0;
     Status.dwLimitTime := Status.dwDefaultTimeout;
     Status.bTimeRepeat := false;
-end;
-
-procedure ResetTimeMark();
-begin
-    // SPC が開かれていない、または区間リピートが無効の場合は終了
-    if not Status.bOpen or not Status.bTimeRepeat then exit;
-    // リピート開始位置、リピート終了位置を初期化
-    Option.dwPlayOrder := Status.dwPlayOrder;
-    ResetRepeatPosision();
-    // インジケータを再描画
-    cwWindowMain.PostMessage(WM_APP_MESSAGE, WM_APP_REDRAW {bWindow=false}, NULL);
 end;
 
 procedure ChangeSPCTime();
@@ -13742,7 +14217,7 @@ var
     dwTime: longword;
 begin
     // SPC が開かれていない、演奏停止中、またはタイムアウトが発生した場合は終了
-    if not Status.bOpen or not Status.bPlay or not longbool(Status.dwNextTimeout) then exit;
+    if not Status.bOpen or not Status.bPlay or (Status.dwNextTimeout = 0) then exit;
     // 現在の場所がシークバーを超える場合は終了
     dwTime := Wave.Apu[Wave.dwIndex].T64Count;
     if dwTime >= Status.dwDefaultTimeout then exit;
@@ -13756,12 +14231,23 @@ end;
 procedure SetLimitTimeMark();
 begin
     // SPC が開かれていない、演奏停止中、またはタイムアウトが発生した場合は終了
-    if not Status.bOpen or not Status.bPlay or not longbool(Status.dwNextTimeout) then exit;
+    if not Status.bOpen or not Status.bPlay or (Status.dwNextTimeout = 0) then exit;
     // 現在の場所をリピート終了位置に設定
     Status.dwLimitTime := Wave.Apu[Wave.dwIndex].T64Count;
     if Status.dwStartTime > Status.dwLimitTime then Status.dwStartTime := Status.dwLimitTime;
     // 強制的にリピートモードに設定
     ForceRepeatMode();
+end;
+
+procedure ResetTimeMark();
+begin
+    // SPC が開かれていない、または区間リピートが無効の場合は終了
+    if not Status.bOpen or not Status.bTimeRepeat then exit;
+    // リピート開始位置、リピート終了位置を初期化
+    Option.dwPlayOrder := Status.dwPlayOrder;
+    ResetRepeatPosision();
+    // インジケータを再描画
+    cwWindowMain.PostMessage(WM_APP_MESSAGE, WM_APP_REDRAW {bWindow=false}, NULL);
 end;
 
 procedure ChangeStaticClick();
@@ -13778,7 +14264,7 @@ begin
     end;
     // シークバー上でダブルクリックされた場合は終了
     if not ((X < 140) or (X > 280) or (Y < STATIC_SEEKBAR_TOP) or (Y >= STATIC_SEEKBAR_BOTTOM)) then begin
-        if longbool(Option.dwSeekBar) or (Option.dwPlayMax > PLAY_MAX_ENDLESS) then exit;
+        if (Option.dwSeekBar <> 0) or (Option.dwPlayMax > PLAY_MAX_ENDLESS) then exit;
     end;
     // 情報表示切替
     if Status.bShiftButton then SetChangeInfo(false, -1)
@@ -13790,7 +14276,7 @@ begin
     // 初期化
     result := 1;
     // フォーカスがあるウィンドウを記録
-    if longbool(API_GetFocus()) and (API_GetFocus() <> cwWindowMain.hWnd) then Status.dwFocusHandle := API_GetFocus();
+    if (API_GetFocus() <> NULL) and (API_GetFocus() <> cwWindowMain.hWnd) then Status.dwFocusHandle := API_GetFocus();
     // Shift キーを解除
     SetChangeFunction(false);
     // Ctrl キーを解除
@@ -13849,7 +14335,7 @@ procedure GetFocusWindowAfter();
 begin
     // フォーカスを設定
     if API_GetFocus() = cwWindowMain.hWnd then begin
-        if longbool(Status.dwFocusHandle) then API_SetFocus(Status.dwFocusHandle) else API_SetFocus(cwButtonOpen.hWnd);
+        if Status.dwFocusHandle <> NULL then API_SetFocus(Status.dwFocusHandle) else API_SetFocus(cwButtonOpen.hWnd);
         Status.dwFocusHandle := NULL;
     end;
     // 基本優先度を取得
@@ -13876,7 +14362,7 @@ begin
         if Option.dwTheme = THEME_DARK then cmMain.DrawMenuBorder(cwWindowMain.hWnd);
     end;
     // 再描画がロックされていない場合
-    if not longbool(Status.dwRedrawInfo and REDRAW_LOCK_CRITICAL) then begin
+    if (Status.dwRedrawInfo and REDRAW_LOCK_CRITICAL) = 0 then begin
         // 再描画フラグを設定
         Status.dwRedrawInfo := REDRAW_ON;
         // インジケータを再描画
@@ -13892,8 +14378,8 @@ var
     Y: longword;
 begin
     // SPC が開かれていない、タイムアウトが発生した、またはシークバーが無効の場合は終了
-    if not Status.bOpen or not longbool(Status.dwNextTimeout)
-        or (not longbool(Option.dwSeekBar) and (Option.dwPlayMax = PLAY_MAX_ENDLESS)) then exit;
+    if not Status.bOpen or (Status.dwNextTimeout = 0)
+        or ((Option.dwSeekBar = 0) and (Option.dwPlayMax = PLAY_MAX_ENDLESS)) then exit;
     // クリック位置を取得
     X := lParam and $FFFF;
     Y := lParam shr 16;
@@ -13948,29 +14434,11 @@ end;
 procedure MinimizeWindow();
 begin
     // 最小化されている場合は終了
-    if longbool(cwWindowMain.GetWindowStyle() and WS_MINIMIZE) then exit;
+    if (cwWindowMain.GetWindowStyle() and WS_MINIMIZE) <> 0 then exit;
     // フォーカスが設定されているウィンドウを記録
     LostFocusWindow();
     // 最小化
     cwWindowMain.SetWindowShowStyle(SW_MINIMIZE);
-end;
-
-procedure SetDSPSourceMute(dwSource: longword; dwValue: longword);
-var
-    X: longword;
-    Script700: ^TSCRIPT700DSP;
-begin
-    // 初期化
-    Script700 := Status.Script700.DSP;
-    // フラグを設定
-    case dwValue of
-        0: for X := 0 to 255 do Script700.SrcFlags[X] := Script700.SrcFlags[X] and $FE;
-        1: begin
-            for X := 0 to 255 do Script700.SrcFlags[X] := Script700.SrcFlags[X] or $1;
-            Script700.SrcFlags[dwSource] := Script700.SrcFlags[dwSource] and $FE;
-        end;
-        2: Script700.SrcFlags[dwSource] := Script700.SrcFlags[dwSource] xor $1;
-    end;
 end;
 
 function ReadAPURam(dwAddr: longword): longword;
@@ -13978,7 +14446,7 @@ var
     X: longword;
 begin
     // RAM 値の読み取り
-    API_MoveMemory(@X, pointer(longword(Apu.Ram) or dwAddr), 4);
+    API_MoveMemory(@X, pointer(nativeword(Apu.Ram) or dwAddr), 4);
     result := X;
 end;
 
@@ -14031,12 +14499,30 @@ begin
     API_EnterCriticalSection(@CriticalSectionThread);
     // 指定されたアドレス以降で、最初に設定されているブレイクポイントを検索
     result := $80000000;
-    for I := dwAddr and $FFFF to $FFFF do if bytebool(Status.BreakPoint[I]) then begin
+    for I := dwAddr and $FFFF to $FFFF do if Status.BreakPoint[I] <> 0 then begin
         result := $81000000 or (longword(I) shl 8) or Status.BreakPoint[I];
         break;
     end;
     // クリティカルセクションを終了
     API_LeaveCriticalSection(@CriticalSectionThread);
+end;
+
+procedure SetDSPSourceMute(dwSource: longword; dwValue: longword);
+var
+    X: longword;
+    Script700: ^TSCRIPT700DSP;
+begin
+    // 初期化
+    Script700 := Status.Script700.DSP;
+    // フラグを設定
+    case dwValue of
+        0: for X := 0 to 255 do Script700.SrcFlags[X] := Script700.SrcFlags[X] and $FE;
+        1: begin
+            for X := 0 to 255 do Script700.SrcFlags[X] := Script700.SrcFlags[X] or $1;
+            Script700.SrcFlags[dwSource] := Script700.SrcFlags[dwSource] and $FE;
+        end;
+        2: Script700.SrcFlags[dwSource] := Script700.SrcFlags[dwSource] xor $1;
+    end;
 end;
 
 function WaveOutput(bShift: longbool; bQuiet: longbool): longbool;
@@ -14067,24 +14553,47 @@ begin
     result := WaveSave(sPath, bShift, bQuiet, NULL);
 end;
 
-// ================================================================================
-// IsReadable - メモリの読み取り可否を取得
-// ================================================================================
-function IsReadable(dwAddr: longword; dwSize: longword): longbool;
+{$IFNDEF NOSMTC}
+function IsDuplicateMediaKey(): longbool;
 var
-    dwLast: longword;
+    dwGroup: longword;
+    dwTick: longword;
+    bSMTC: longbool;
+begin
+    // 操作の種類を取得
+    case wParam of
+        VK_MEDIA_PLAY_PAUSE, VK_PLAY, VK_PAUSE: dwGroup := VK_MEDIA_PLAY_PAUSE;
+        else dwGroup := wParam;
+    end;
+    // 経路を取得
+    bSMTC := lParam = NULL;
+    dwTick := API_GetTickCount();
+    // 別の経路から同じ種類の操作が短時間に届いた場合は、1 回の操作の二重の通知と判定
+    result := (bSMTC <> Smtc.bMediaKeySMTC) and (dwGroup = Smtc.dwMediaKeyGroup)
+        and (dwTick - Smtc.dwMediaKeyTick < MEDIA_KEY_DUPLICATE_TIME);
+    if result then exit;
+    // 処理する操作を記録
+    Smtc.dwMediaKeyGroup := dwGroup;
+    Smtc.dwMediaKeyTick := dwTick;
+    Smtc.bMediaKeySMTC := bSMTC;
+end;
+{$ENDIF}
+
+function IsReadable(dwAddr: nativeword; dwSize: longword): longbool;
+var
+    dwLast: nativeword;
     MemoryInfo: TMEMORY_BASIC_INFORMATION;
 begin
     // 初期化
     result := false;
     // NULL またはアドレスが一周する場合は失敗
-    if not longbool(dwAddr) or (dwAddr + dwSize < dwAddr) then exit;
+    if (dwAddr = NULL) or (dwAddr + dwSize < dwAddr) then exit;
     dwLast := dwAddr + dwSize;
     // 範囲内のすべての領域が読み取り可能か確認
     while dwAddr < dwLast do begin
         if API_VirtualQuery(pointer(dwAddr), @MemoryInfo, SizeOf(TMEMORY_BASIC_INFORMATION)) <> SizeOf(TMEMORY_BASIC_INFORMATION) then exit;
         if MemoryInfo.State <> MEM_COMMIT then exit;
-        if longbool(MemoryInfo.Protect and PAGE_GUARD) or not longbool(MemoryInfo.Protect and PAGE_READABLE) then exit;
+        if ((MemoryInfo.Protect and PAGE_GUARD) <> 0) or ((MemoryInfo.Protect and PAGE_READABLE) = 0) then exit;
         if MemoryInfo.BaseAddress + MemoryInfo.RegionSize <= dwAddr then exit;
         dwAddr := MemoryInfo.BaseAddress + MemoryInfo.RegionSize;
     end;
@@ -14092,15 +14601,15 @@ begin
     result := true;
 end;
 
-procedure RedrawResume(lParam: longword);
+procedure RedrawResume(lParam: nativeword);
 var
     dwBuffer: longword;
     Setting: ^TPOWERBROADCAST_SETTING;
 begin
     // 起動準備ができていない場合は終了
-    if not longbool(Status.dwReady) or not longbool(Option.dwTimerRedrawResume) then exit;
+    if (Status.dwReady = 0) or (Option.dwTimerRedrawResume = 0) then exit;
     // ディスプレイの電源状態を確認
-    if longbool(lParam) then begin
+    if lParam <> NULL then begin
         // 読み取れない場合は終了 (他のプロセスから送られた場合など)
         if not IsReadable(lParam, SizeOf(TPOWERBROADCAST_SETTING)) then exit;
         // ディスプレイの電源状態イベントでない場合は終了
@@ -14124,7 +14633,7 @@ begin
     // メニューを右クリックされた場合は、メッセージをメニュークリックイベントに変換
     if (msg = WM_MENURBUTTONUP) or ((msg = WM_MENUCHAR) and ((wParam and $FFFF) = $20)) then begin
         wParam := Status.dwMenuFlags and $FFFF;
-        if not longbool(API_GetMenuState(lParam, wParam, MF_BYCOMMAND) and MF_GRAYED) then begin
+        if (API_GetMenuState(lParam, wParam, MF_BYCOMMAND) and MF_GRAYED) = 0 then begin
             if msg = WM_MENUCHAR then result := $30000 or wParam else result := 0;
             msg := WM_COMMAND;
             lParam := NULL;
@@ -14134,7 +14643,7 @@ begin
     // メッセージ処理
     case msg of
         WM_SYSCOMMAND, WM_COMMAND, WM_APP_COMMAND: begin // システムコマンド処理
-            if (msg = WM_SYSCOMMAND) or (msg = WM_APP_COMMAND) or ((msg = WM_COMMAND) and not longbool(lParam)) then begin // メニューが選択された
+            if (msg = WM_SYSCOMMAND) or (msg = WM_APP_COMMAND) or ((msg = WM_COMMAND) and (lParam = NULL)) then begin // メニューが選択された
                 case wParam of
                     MENU_FILE_OPEN: OpenFile();
                     MENU_FILE_SAVE: SaveFile();
@@ -14169,6 +14678,12 @@ begin
                         UpdateWindow();
                     end;
                     MENU_SETUP_NOSLEEP: Option.dwNoSleep := Option.dwNoSleep and NOSLEEP_DISPLAY xor NOSLEEP_DISPLAY;
+                    MENU_SETUP_MEDIAKEY: begin
+                        // フラグを設定
+                        Option.bMediaKey := not Option.bMediaKey;
+                        // メディアキーを登録、解除
+                        SetMediaKey();
+                    end;
                     MENU_LIST_ADD: ListAdd(1);
                     MENU_LIST_INSERT: ListAdd(2);
                     MENU_LIST_PLAY_SELECT: SPCPlay(PLAY_TYPE_LIST);
@@ -14285,25 +14800,25 @@ begin
             0: dwDef := LostFocusWindow(); // ウィンドウからフォーカスが離れた
             1, 2: dwDef := GetFocusWindow(); // ウィンドウにフォーカスが移った
         end;
-        WM_SIZE: if longbool(Status.dwTitle) then begin // サイズが変更された
+        WM_SIZE: if Status.dwTitle <> 0 then begin // サイズが変更された
             if wParam = $FFFFFFFF then dwDef := 1;
             // フラグを設定
             Status.dwTitle := Status.dwTitle and not TITLE_ALWAYS_FLAG;
-            if longbool(cwWindowMain.GetWindowStyle() and WS_MINIMIZE) then Status.dwTitle := Status.dwTitle or TITLE_MINIMIZE
+            if (cwWindowMain.GetWindowStyle() and WS_MINIMIZE) <> 0 then Status.dwTitle := Status.dwTitle or TITLE_MINIMIZE
             else Status.dwTitle := Status.dwTitle or TITLE_NORMAL;
-            if longbool(cwWindowMain.GetWindowStyle() and WS_MAXIMIZE) then cwWindowMain.SetWindowShowStyle(SW_SHOWNORMAL);
+            if (cwWindowMain.GetWindowStyle() and WS_MAXIMIZE) <> 0 then cwWindowMain.SetWindowShowStyle(SW_SHOWNORMAL);
             // 最小化された場合はインジケータをリセット
-            if longbool(Status.dwTitle and TITLE_MINIMIZE) then ResetInfo(false);
+            if (Status.dwTitle and TITLE_MINIMIZE) <> 0 then ResetInfo(false);
             // タイトルを更新
             UpdateTitle(NULL);
         end;
         WM_MENUSELECT: Status.dwMenuFlags := wParam; // メニューが選択された
-        WM_EXITSIZEMOVE: if longbool(Status.dwTitle) then MoveWindowScreenSide(); // ウィンドウが移動した
+        WM_EXITSIZEMOVE: if Status.dwTitle <> 0 then MoveWindowScreenSide(); // ウィンドウが移動した
         WM_APP_MESSAGE: begin // ユーザー定義
             // 初期化
             dwDef := 1;
             // 演奏スレッドが有効な場合はメッセージを処理 (終了処理中はメッセージを無視)
-            if longbool(Status.dwThreadStatus) then case wParam and $FFFF0000 of
+            if Status.dwThreadStatus <> 0 then case wParam and $FFFF0000 of
                 WM_APP_TRANSMIT: result := longword(TransmitFile(longbool(wParam and $1))); // ファイル名が転送されてきた
                 WM_APP_ACTIVATE: GetFocusWindowAfter(); // ウィンドウにフォーカスが移った
                 WM_APP_REDRAW: RedrawInfo(longbool(wParam and $1)); // 再描画の必要が生じた
@@ -14317,7 +14832,7 @@ begin
                     API_EnterCriticalSection(@CriticalSectionThread);
                     // DSP レジスタ
                     result := Apu.DspReg.Reg[wParam and $7F];
-                    if longbool(wParam and $10000) then Apu.SetDSPReg(byte(wParam), byte(lParam));
+                    if (wParam and $10000) <> 0 then Apu.SetDSPReg(byte(wParam), byte(lParam));
                     // クリティカルセクションを終了
                     API_LeaveCriticalSection(@CriticalSectionThread);
                 end;
@@ -14325,9 +14840,9 @@ begin
                     // クリティカルセクションを開始
                     API_EnterCriticalSection(@CriticalSectionThread);
                     // I/O ポート
-                    if longbool(wParam and $20000) then result := (Apu.Ram.dwPort shr ((wParam and $3) shl 3)) and $FF
+                    if (wParam and $20000) <> 0 then result := (Apu.Ram.dwPort shr ((wParam and $3) shl 3)) and $FF
                     else result := Apu.SPCOutPort.Port[wParam and $3];
-                    if longbool(wParam and $10000) then Apu.InPort(byte(wParam), byte(lParam));
+                    if (wParam and $10000) <> 0 then Apu.InPort(byte(wParam), byte(lParam));
                     // クリティカルセクションを終了
                     API_LeaveCriticalSection(@CriticalSectionThread);
                 end;
@@ -14336,26 +14851,26 @@ begin
                     API_EnterCriticalSection(@CriticalSectionThread);
                     // APU RAM
                     result := ReadAPURam(wParam and $FFFF);
-                    if longbool(wParam and $10000) then WriteAPURam(wParam and $FFFF, lParam);
+                    if (wParam and $10000) <> 0 then WriteAPURam(wParam and $FFFF, lParam);
                     // クリティカルセクションを終了
                     API_LeaveCriticalSection(@CriticalSectionThread);
                 end;
                 WM_APP_GET_WORK, WM_APP_SET_WORK: begin // ワーク読み取り・書き込み
                     // Script700 ユーザワークエリア
                     result := Status.Script700.Data.dwWork[wParam and $7];
-                    if longbool(wParam and $10000) then Status.Script700.Data.dwWork[wParam and $7] := lParam;
+                    if (wParam and $10000) <> 0 then Status.Script700.Data.dwWork[wParam and $7] := lParam;
                 end;
                 WM_APP_GET_CMP, WM_APP_SET_CMP: begin // 比較値読み取り・書き込み
                     // Script700 データエリア
                     result := Status.Script700.Data.dwCmpParam[wParam and $1];
-                    if longbool(wParam and $10000) then Status.Script700.Data.dwCmpParam[wParam and $1] := lParam;
+                    if (wParam and $10000) <> 0 then Status.Script700.Data.dwCmpParam[wParam and $1] := lParam;
                 end;
                 WM_APP_GET_SPC, WM_APP_SET_SPC: begin // SPC 読み取り・書き込み
                     // クリティカルセクションを開始
                     API_EnterCriticalSection(@CriticalSectionThread);
                     // SPC レジスタ
                     result := ReadSPCReg(wParam and $FFFF);
-                    if longbool(wParam and $10000) then WriteSPCReg(wParam and $FFFF, lParam);
+                    if (wParam and $10000) <> 0 then WriteSPCReg(wParam and $FFFF, lParam);
                     // クリティカルセクションを終了
                     API_LeaveCriticalSection(@CriticalSectionThread);
                 end;
@@ -14363,7 +14878,7 @@ begin
                     // クリティカルセクションを開始
                     API_EnterCriticalSection(@CriticalSectionThread);
                     // HALT スイッチ
-                    Apu.SetSPCDbg(pointer(longword(-1)), lParam and $2F);
+                    Apu.SetSPCDbg(pointer(nativeword(-1)), lParam and $2F);
                     // クリティカルセクションを終了
                     API_LeaveCriticalSection(@CriticalSectionThread);
                 end;
@@ -14373,7 +14888,7 @@ begin
                     // コールバックを追加設定
                     Apu.SNESAPUCallback(@_SNESAPUCallback, CBE_S700FCH);
                     // BreakPoint 設定
-                    if longbool(wParam and $10000) then API_ZeroMemory(@Status.BreakPoint, 65536)
+                    if (wParam and $10000) <> 0 then API_ZeroMemory(@Status.BreakPoint, 65536)
                     else Status.BreakPoint[wParam and $FFFF] := lParam and $FF;
                     // クリティカルセクションを終了
                     API_LeaveCriticalSection(@CriticalSectionThread);
@@ -14385,7 +14900,7 @@ begin
                     // コールバックを追加設定
                     Apu.SNESAPUCallback(@_SNESAPUCallback, CBE_S700FCH);
                     // 次の命令実行スイッチ
-                    if longbool(lParam) then Status.dwNextTick := (lParam and $FF) or BRKP_NEXT_STOP
+                    if lParam <> NULL then Status.dwNextTick := (lParam and $FF) or BRKP_NEXT_STOP
                     else Status.dwNextTick := BRKP_RELEASE;
                     // クリティカルセクションを終了
                     API_LeaveCriticalSection(@CriticalSectionThread);
@@ -14396,7 +14911,7 @@ begin
                     // コールバックを追加設定
                     Apu.SNESAPUCallback(@_SNESAPUCallback, CBE_DSPREG);
                     // DSP チート設定
-                    if longbool(wParam and $10000) then API_ZeroMemory(@Status.DSPCheat, 256)
+                    if (wParam and $10000) <> 0 then API_ZeroMemory(@Status.DSPCheat, 256)
                     else if lParam >= $100 then Status.DSPCheat[wParam and $7F] := NULL
                     else Status.DSPCheat[wParam and $7F] := (lParam and $FF) or $100;
                     // クリティカルセクションを終了
@@ -14429,7 +14944,7 @@ begin
                 WM_APP_GET_AMP: begin // 音量設定
                     // 音量
                     result := Option.dwAmp;
-                    if longbool(wParam and $100) and (lParam <= AMP_400) then begin
+                    if ((wParam and $100) <> 0) and (lParam <= AMP_400) then begin
                         // 音量を設定
                         Option.dwAmp := lParam;
                         // 設定をリセット
@@ -14439,7 +14954,7 @@ begin
                 WM_APP_GET_MUTE: begin // ミュート設定
                     // チャンネルマスク
                     result := Option.dwMute;
-                    if longbool(wParam and $100) then begin
+                    if (wParam and $100) <> 0 then begin
                         // チャンネルマスクを設定
                         Option.dwMute := lParam and $FF;
                         // 設定をリセット
@@ -14449,7 +14964,7 @@ begin
                 WM_APP_GET_NOISE: begin // ノイズ設定
                     // 強制ノイズ
                     result := Option.dwNoise;
-                    if longbool(wParam and $100) then begin
+                    if (wParam and $100) <> 0 then begin
                         // 強制ノイズを設定
                         Option.dwNoise := lParam and $FF;
                         // 設定をリセット
@@ -14463,7 +14978,7 @@ begin
                 WM_APP_UPDATE_INFO: UpdateInfo(longbool(wParam and $1)); // 情報を更新
                 WM_APP_UPDATE_MENU: UpdateMenu(); // メニューを更新
                 WM_APP_WAVE_OUTPUT: begin
-                    if longbool(wParam and $80) then result := longword(Status.bWaveSave) // WAVE 出力中
+                    if (wParam and $80) <> 0 then result := longword(Status.bWaveSave) // WAVE 出力中
                     else result := longword(WaveOutput(longbool(wParam and $1), longbool(wParam and $2))); // WAVE 出力
                 end;
                 WM_APP_TRY_RESUME: begin // 演奏再開試行
@@ -14472,7 +14987,7 @@ begin
                     // デバイスを更新
                     UpdateDevice(Option.dwDeviceID, WAVE_DEVICE_UPDATE_LIST);
                     // デバイスをオープン
-                    if longbool(WaveOpen()) then begin
+                    if WaveOpen() <> 0 then begin
                         // メニューを更新
                         UpdateMenu();
                         // インジケータをリセット
@@ -14490,6 +15005,22 @@ begin
                         API_PostThreadMessage(Status.dwThreadID, WM_APP_MESSAGE, WM_APP_SPC_PLAY, NULL);
                     end;
                 end;
+            end;
+        end;
+        WM_HOTKEY: begin // ホットキー
+{$IFNDEF NOSMTC}
+            // 1 回の操作がホットキーと SMTC の両方から行われた場合は、先勝ち
+            if IsDuplicateMediaKey() then wParam := NULL;
+{$ENDIF}
+            case wParam of
+                VK_MEDIA_PLAY_PAUSE: SPCPlay(PLAY_TYPE_AUTO); // 再生・一時停止
+                VK_MEDIA_STOP: SPCStop(false); // 停止
+                VK_MEDIA_NEXT_TRACK: ListNextPlay(PLAY_ORDER_NEXT, LIST_NEXT_PLAY_SELECT); // 次の曲
+                VK_MEDIA_PREV_TRACK: ListNextPlay(PLAY_ORDER_PREVIOUS, LIST_NEXT_PLAY_SELECT); // 前の曲
+{$IFNDEF NOSMTC}
+                VK_PLAY: SPCPlay(PLAY_TYPE_PLAY); // 再生 (SMTC)
+                VK_PAUSE: SPCPlay(PLAY_TYPE_PAUSE); // 一時停止 (SMTC)
+{$ENDIF}
             end;
         end;
         WM_TIMER: case wParam of // タイマー
@@ -14517,6 +15048,7 @@ begin
                 // オプション設定ロックを解除
                 Status.bOptionLock := false;
             end;
+            TIMER_ID_MEDIA_KEY: SetMediaKey(); // メディアキー再登録
             TIMER_ID_REDRAW_RESUME: begin // サスペンド復帰後のウィンドウ再描画
                 // タイマーを解除
                 API_KillTimer(cwWindowMain.hWnd, TIMER_ID_REDRAW_RESUME);
@@ -14530,7 +15062,7 @@ begin
                 cwWindowMain.PostMessage(WM_APP_MESSAGE, WM_APP_REDRAW or $1 {bWindow=true}, NULL);
             end;
         end;
-        WM_ENDSESSION: if longbool(wParam) then DeleteWindow(); // セッションが終了 (Windows がログオフ、再起動、シャットダウン) した
+        WM_ENDSESSION: if wParam <> NULL then DeleteWindow(); // セッションが終了 (Windows がログオフ、再起動、シャットダウン) した
         WM_POWERBROADCAST: case wParam of // Windows の電源管理状態が変化した
             PBT_APMSUSPEND, PBT_APMSTANDBY: SPCStop(false); // Windows がサスペンド、休止状態に入った
             PBT_APMRESUMESUSPEND, PBT_APMRESUMESTANDBY, PBT_APMRESUMEAUTOMATIC: RedrawResume(NULL); // Windows がサスペンドから復帰した
