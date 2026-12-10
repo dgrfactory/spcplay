@@ -6,7 +6,8 @@
 //    - Initialize が SNESAPU.DLL のハンドルを受け取れること (x64 でハンドルが 32 ビットに切り詰められないこと)
 //    - Start が返す管理メモリのポインタが spcbpm.dll の中を指していること (x64 で 4 バイトだけ返さないこと)
 //    - FORCEDSPDBG でビルドした spcbpm.dll の _DSPDebug が、前のベクタを DLL と同じ形で呼ぶこと
-//        スタックの [+1] = DSP レジスタへのポインタ、[+2] = 値、EBX/RBX = ポインタ、EAX/RAX = 値
+//        x86 : スタックの [+1] = DSP レジスタへのポインタ、[+2] = 値、EBX = ポインタ、EAX = 値
+//        x64 : RCX = ポインタを積んだスロットのアドレス、RDX = 値を積んだスロットのアドレス (Win64 ABI)
 //        ポインタが 64 ビットのまま、GetAPUData の DSP レジスタ (128 バイト) の範囲に入っていること
 //    - -cb を指定した場合、spcbpm より前に登録したテスト側の SNESAPUCallback に、spcbpm がイベントを呼び継ぐこと
 //        CBE_DSPREG (spcbpm が登録したもの) と、Script700 の #i / #ib の CBE_INCS700 / CBE_INCDATA が届くこと
@@ -71,7 +72,7 @@ type
 var
     // テスト用のベクタ (ChainStub) が記録する値
     ChainCount: longword;                                       // 呼ばれた回数
-    ChainBadCount: longword;                                    // スタックとレジスタの不一致、または範囲外のポインタの回数
+    ChainBadCount: longword;                                    // スタックとレジスタの不一致 (x86)、範囲外のポインタや値の回数
     ChainStackAddr: ptruint;                                    // 最後に受け取った値
     ChainStackValue: ptruint;
     ChainRegAddr: ptruint;
@@ -99,33 +100,31 @@ var
     FailCount: longint;
 
 // ================================================================================
-// ChainStub - テスト用の前のベクタ (SNESAPU.DLL と同じく、引数はスタック渡しで、呼び出し側が片付ける)
+// ChainStub - テスト用の前のベクタ (SNESAPU.DLL と同じ形で受け取る。x86 はスタック渡しで、呼び出し側が片付ける)
 // ================================================================================
 procedure ChainStub; assembler; nostackframe;
 asm
 {$IFDEF CPU64}
-    // [RSP] = 戻り先、[RSP+8] = ポインタ、[RSP+16] = 値。RAX、RCX、RDX、R8-R11 は壊してよい
+    // RCX = ポインタを積んだスロットのアドレス、RDX = 値を積んだスロットのアドレス (Win64 ABI)、[RSP] = 戻り先
+    // RAX、RCX、RDX、R8-R11 は壊してよい。値を受け取るレジスタはないので、Reg 側にもスロットの中身を記録する
     lea     r10, [rip+ChainCount]
     inc     dword ptr [r10]
-    mov     r11, [rsp+8]
+    mov     r11, [rcx]
     lea     r10, [rip+ChainStackAddr]
     mov     [r10], r11
-    mov     r11, [rsp+16]
-    lea     r10, [rip+ChainStackValue]
-    mov     [r10], r11
     lea     r10, [rip+ChainRegAddr]
-    mov     [r10], rbx
-    lea     r10, [rip+ChainRegValue]
-    mov     [r10], rax
-    mov     r11, [rsp]
-    lea     r10, [rip+ChainRetAddr]
     mov     [r10], r11
-    // スタックとレジスタが一致し、ポインタが DSP レジスタの範囲に入っているか
-    cmp     rbx, [rsp+8]
-    jne     @Bad
-    cmp     rax, [rsp+16]
-    jne     @Bad
-    mov     r11, [rsp+8]
+    mov     r8, [rdx]
+    lea     r10, [rip+ChainStackValue]
+    mov     [r10], r8
+    lea     r10, [rip+ChainRegValue]
+    mov     [r10], r8
+    mov     r9, [rsp]
+    lea     r10, [rip+ChainRetAddr]
+    mov     [r10], r9
+    // 値が 1 バイトに収まり (DLL がゼロ拡張して積む)、ポインタが DSP レジスタの範囲に入っているか
+    cmp     r8, 255
+    ja      @Bad
     lea     r10, [rip+DspBase]
     sub     r11, [r10]
     cmp     r11, DSP_REG_SIZE
@@ -378,8 +377,8 @@ begin
     WriteLn(ErrOutput, 'Test vector  last: stack ', Hex(ChainStackAddr), ' ', Hex(ChainStackValue), ', registers ', Hex(ChainRegAddr), ' ',
         Hex(ChainRegValue), ', return ', Hex(ChainRetAddr));
     Check(ChainCount > 0, 'The test vector was called (SNESAPU.DLL must be a DEBUG = 1 build)');
-    Check(ChainBadCount = 0, Format('Every call passed the same pointer and value on the stack and in the registers, ' +
-        'and the pointer was inside the DSP registers (%d bad)', [ChainBadCount]));
+    Check(ChainBadCount = 0, Format('Every call passed a pointer inside the DSP registers and a byte value, ' +
+        'on x86 the same ones on the stack and in EBX/EAX (%d bad)', [ChainBadCount]));
     if bForced then
         Check(InModule(pointer(ChainRetAddr), hBpm), 'The test vector was called from spcbpm.dll (_DSPDebug chained to it)')
     else

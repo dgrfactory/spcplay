@@ -4,27 +4,25 @@
 
 // =================================================================================================
 //
-//  +++ THIS SOURCE CODE IS GPL +++
+//  +++ THIS SOURCE CODE IS GPLv2 +++
 //
 //  This program is free software; you can redistribute it and/or modify
 //  it under the terms of the GNU General Public License as published by
-//  the Free Software Foundation; either version 2 of the License,
-//  or (at your option) any later version.
+//  the Free Software Foundation; either version 2 of the License, or
+//  (at your option) any later version.
 //
 //  This program is distributed in the hope that it will be useful,
 //  but WITHOUT ANY WARRANTY; without even the implied warranty of
-//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-//  See the GNU General Public License for more details.
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+//  GNU General Public License for more details.
 //
-//  You should have received a copy of the GNU General Public License
-//  along with this program; if not, write to the
-//  Free Software Foundation, Inc.
-//  59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+//  You should have received a copy of the GNU General Public License along
+//  with this program; if not, see <https://www.gnu.org/licenses/>.
 //
 //  * GNU GPL v2.0 document is in LICENSE file.
 //
 //
-//  +++ このソースコードは GPL です +++
+//  +++ このソースコードは GPLv2 です +++
 //
 //  このプログラムはフリーソフトウェアです。 あなたはフリーソフトウェア団体によって発行
 //  されている GNU 一般公衆利用許諾契約書のバージョン 2、もしくは希望であればそれ以上の
@@ -32,19 +30,17 @@
 //  することができます。
 //
 //  このプログラムは役に立つことを期待して配布されていますが、『 何の保証もありません 』。
-//  つまり、『 商品性 (機能性、安全性、耐久性に優れているか) 』や『 適合性 (ある特定の目的に
-//  うまく使用できるか) 』の黙示的な保証さえありません。
+//  つまり、『 商品性 (機能性、安全性、耐久性に優れているかどうか) 』や、
+//  『 適合性 (ある特定の目的に問題なく使用できるかどうか) 』の黙示的な保証もありません。
 //  詳しくは GNU 一般公衆利用許諾契約書 (GNU General Public License) をご覧ください。
 //
 //  あなたはこのプログラムと一緒に GNU 一般公衆利用許諾契約書のコピーを受け取ったはずです。
-//  受け取っていない場合は、フリーソフトウェア団体から取り寄せてください。
-//  宛先 : Free Software Foundation, Inc.
-//         59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+//  受け取っていない場合は、https://www.gnu.org/licenses/ をご参照ください。
 //
 //  ※ GNU 一般公衆利用許諾契約書バージョン 2 のドキュメントは、付属の LICENSE にあります。
 //
 //
-//  Copyright (C) 2024 degrade-factory. All rights reserved.
+//  Copyright (C) 2024-2026 degrade-factory. All rights reserved.
 //
 // =================================================================================================
 library spcbpm;
@@ -211,7 +207,11 @@ type
         SNESAPUCallback: function(pCbFunc: pointer; cbMask: longword): pointer; stdcall;
         SNESAPUCallbackProc: function(dwEffect: longword; dwAddr: longword; dwValue: longword; lpData: pointer): longword; stdcall;
         SetDSPDbg: function(pDSPDbg: pointer): pointer; stdcall;
+{$IFDEF WIN64}
+        DSPDebug: procedure(lpReg: pointer; lpVal: pointer);
+{$ELSE}
         DSPDebug: procedure(); stdcall;
+{$ENDIF}
     end;
 
     // TEMPOHISTORY 構造体
@@ -320,19 +320,19 @@ begin
     cEnable := (cKOn xor Tempo.cKOn) and cKOn;
     Tempo.cKOn := cKOn;
     // 新しく KON されたチャンネルがない場合は終了
-    if not bytebool(cEnable) then exit;
+    if cEnable = 0 then exit;
     // 各チャンネルの最大音量を取得
     T64Count := Apu.T64Count^;
     cKOn := 1;
     for I := 0 to 7 do begin
-        if bytebool(cEnable and cKOn) then begin
+        if (cEnable and cKOn) <> 0 then begin
             // 平均音量を取得
             DspVoice := @Apu.DspReg.Voice[I];
             dwScan2 := Abs(shortint(DspVoice.VolumeLeft)) + Abs(shortint(DspVoice.VolumeRight));
             cValue := (dwScan2 shr 1) + (dwScan2 and 1);
             Tempo.Volume[I] := cValue;
             // 発音履歴を記録
-            if bytebool(cValue) then begin
+            if cValue <> 0 then begin
                 History.cChannel := I;
                 History.cSource := DspVoice.SoundSourcePlayBack;
                 History.cVolume := cValue;
@@ -345,16 +345,16 @@ begin
         Inc(cKOn, cKOn);
     end;
     // 解析対象のチャンネルがない場合は終了
-    if not bytebool(cEnable) then exit;
+    if cEnable = 0 then exit;
     // 各チャンネルの時間成分を取得
     cKOn := 1;
     for I := 0 to 7 do begin
-        if bytebool(cEnable and cKOn) then begin
+        if (cEnable and cKOn) <> 0 then begin
             // 前回 KON の時間差分からテンポを計算
             dwCount1 := Tempo.T64Count[I];
-            if longbool(dwCount1) then begin
+            if dwCount1 <> 0 then begin
                 dwBPM := T64Count - dwCount1;
-                if longbool(dwBPM) then dwBPM := 7680000 div dwBPM; // 60(bpm) * 64000(1sec) * 2
+                if dwBPM <> 0 then dwBPM := 7680000 div dwBPM; // 60(bpm) * 64000(1sec) * 2 / count
                 // 重みづけ
                 if (dwBPM >= 521) and (dwBPM <= 800) then Inc(Tempo.Count[(dwBPM shr 2) + ((dwBPM shr 1) and 1)]);
                 if (dwBPM >= 240) and (dwBPM <= 520) then Inc(Tempo.Count[(dwBPM shr 2) + ((dwBPM shr 1) and 1)], 2);
@@ -381,7 +381,7 @@ begin
         Inc(cKOn, cKOn);
     end;
     // 解析対象のチャンネルがない場合は終了
-    if not bytebool(cEnable) then exit;
+    if cEnable = 0 then exit;
     // 解析基準となるテンポの範囲を計算
     dwCount3 := T64Count - Tempo.dwKOnTime;
     if dwCount3 >= 4800 then begin // 75ms (max 800bpm)
@@ -389,25 +389,25 @@ begin
         Tempo.dwKOnTime := T64Count;
         Inc(Tempo.cKOnCount);
         // 曲全体のテンポを計算
-        dwBPM := 7680000 div dwCount3; // 60(bpm) * 64000(1sec) * 2
+        dwBPM := 7680000 div dwCount3; // 60(bpm) * 64000(1sec) * 2 / count
         dwBPM := (dwBPM shr 1) + (dwBPM and 1);
-        while longbool(dwBPM) and (dwBPM <= 56) do Inc(dwBPM, dwBPM);
-        while longbool(dwBPM) and (dwBPM >= 204) do dwBPM := dwBPM shr 1;
+        while (dwBPM <> 0) and (dwBPM <= 56) do Inc(dwBPM, dwBPM);
+        while (dwBPM <> 0) and (dwBPM >= 204) do dwBPM := dwBPM shr 1;
         if dwBPM < 60 then dwBPM := 60;
         if dwBPM > 200 then dwBPM := 200;
         // 最小テンポを計算
         if dwBPM <= 70 then dwCount1 := 64 else dwCount1 := dwBPM - 6;
-        if bytebool(Tempo.cMinBPM) then begin
+        if Tempo.cMinBPM <> 0 then begin
             dwScan2 := Tempo.cMinBPM;
-            if (dwCount1 <= dwScan2) or ((T64Count - Tempo.dwMinTime) >= 480000) then Tempo.dwMinTime := T64Count // 7.5sec
+            if (dwCount1 <= dwScan2) or ((T64Count - Tempo.dwMinTime) >= 480000 {7.5sec}) then Tempo.dwMinTime := T64Count
             else dwCount1 := dwScan2 + 1;
         end;
         // 最大テンポを計算
         if dwCount1 >= 184 then if dwBPM >= 194 then dwCount2 := 200 else dwCount2 := dwBPM + 6
         else if dwBPM >= 190 then dwCount2 := 196 else dwCount2 := dwBPM + 6;
-        if bytebool(Tempo.cMaxBPM) then begin
+        if Tempo.cMaxBPM <> 0 then begin
             dwScan2 := Tempo.cMaxBPM;
-            if (dwCount2 >= dwScan2) or ((T64Count - Tempo.dwMaxTime) >= 320000) then Tempo.dwMaxTime := T64Count // 5sec
+            if (dwCount2 >= dwScan2) or ((T64Count - Tempo.dwMaxTime) >= 320000 {5sec}) then Tempo.dwMaxTime := T64Count
             else dwCount2 := dwScan2 - (Tempo.cKOnCount and 1);
         end;
         if dwCount2 <= 76 then dwCount1 := 60;
@@ -416,8 +416,8 @@ begin
         Tempo.cMaxBPM := dwCount2;
     end else begin
         // 解析基準範囲が未決定の場合は、仮設定
-        if not bytebool(Tempo.cMinBPM) then Tempo.cMinBPM := 120;
-        if not bytebool(Tempo.cMaxBPM) then Tempo.cMaxBPM := 140;
+        if Tempo.cMinBPM = 0 then Tempo.cMinBPM := 120;
+        if Tempo.cMaxBPM = 0 then Tempo.cMaxBPM := 140;
         dwCount1 := Tempo.cMinBPM;
         dwCount2 := Tempo.cMaxBPM;
     end;
@@ -428,12 +428,12 @@ begin
     cEnable := $31; // 1-4
     if dwCount2 >= 140 then begin
         cValue := ((dwCount2 * 6553) shr 16) - (longword(dwCount2 >= 170) and 1) - 4; // max * 0.1 - (4 or 5)
-        if not bytebool(Tempo.cKOnCountOld) and (Tempo.cKOnCount <= cValue) then begin
+        if (Tempo.cKOnCountOld = 0) and (Tempo.cKOnCount <= cValue) then begin
             // 初回解析時に発音回数が少ない場合、最小テンポの基準範囲を 1/2 に設定
             dwCount1 := dwCount1 shr 1;
             if dwCount1 < 64 then dwCount1 := 64;
             cEnable := $41; // A-D
-        end else if bytebool(Tempo.cKOnCountOld) and (Tempo.cKOnCountOld <= cValue) then begin
+        end else if (Tempo.cKOnCountOld <> 0) and (Tempo.cKOnCountOld <= cValue) then begin
             // 前回解析時に発音回数が少ない場合、最小・最大テンポの基準範囲を 1/2 に設定
             dwCount1 := dwCount1 shr 1;
             dwCount2 := (dwCount2 shr 1) + 3; // min 73
@@ -479,14 +479,14 @@ begin
         Inc(dwBPM, longword(I + I) * dwCount3);
         Inc(dwCount1, dwCount3);
     end;
-    if longbool(dwCount1) then begin
+    if dwCount1 <> 0 then begin
         dwBPM := dwBPM div dwCount1;
         dwBPM := (dwBPM shr 1) + (dwBPM and 1);
     end;
     // 三拍子・三連符を考慮して中央値を補正
     if (dwBPM >= 96) and ((dwBPM <= 128) or (dwBPM >= 176)) and (dwCount1 >= 16) then begin
         dwScan1 := ((dwBPM shl (1 + (longword(dwBPM <= 150) and 1))) * 21845) shr 16; // x2/3 or x4/3
-        if longbool(Tempo.dwTripleTime) or ((dwScan1 >= Tempo.cMinBPM) and (dwScan1 <= Tempo.cMaxBPM)) then begin
+        if (Tempo.dwTripleTime <> 0) or ((dwScan1 >= Tempo.cMinBPM) and (dwScan1 <= Tempo.cMaxBPM)) then begin
             // 新しい中央値を計算
             dwScan2 := dwScan1;
             Dec(dwScan1, 5);
@@ -503,7 +503,7 @@ begin
             end;
             // 三連符検出の重み基準値
             dwCount3 := 30;
-            if longbool(Tempo.dwTripleTime) then dwCount3 := 10;
+            if Tempo.dwTripleTime <> 0 then dwCount3 := 10;
             if (dwCount2 >= dwCount3) and (dwCount2 >= (dwCount1 shr 3)) then begin
                 dwBPM := dwBPM div dwCount2;
                 dwBPM := (dwBPM shr 1) + (dwBPM and 1);
@@ -516,7 +516,7 @@ begin
         end;
     end;
     // テンポが推測できなかった場合 (初回のみ)
-    if not bytebool(Tempo.cBPM) and not longbool(dwBPM) then begin
+    if (Tempo.cBPM = 0) and (dwBPM = 0) then begin
         if (cBPM2 - cBPM1) <= 20 then begin
             // テンポ解析範囲の誤差から推測
             dwBPM := (cBPM1 + cBPM2) shr 1;
@@ -532,7 +532,7 @@ begin
                     Tempo.cMode := cEnable + 3;
                 end;
             end;
-            if longbool(dwBPM) then begin
+            if dwBPM <> 0 then begin
                 if dwBPM <= 70 then cBPM1 := 60 else cBPM1 := dwBPM - 10;
                 if dwBPM >= 190 then cBPM2 := 200 else cBPM2 := dwBPM + 10;
                 Tempo.cMinBPM := cBPM1;
@@ -542,15 +542,15 @@ begin
     end;
     // テンポを推測済みで、解析開始から規定時間が経過した場合、解析結果をクリア
     dwCount2 := T64Count - Tempo.dwStartTime;
-    if bytebool(Tempo.cBPM) and ((dwCount1 >= 600) or (dwCount2 >= 240000) // 3.75sec
+    if (Tempo.cBPM <> 0) and ((dwCount1 >= 600) or (dwCount2 >= 240000 {3.75sec})
             or (Tempo.cBPM < cBPM1) or (Tempo.cBPM > cBPM2)) then begin
         // KON カウントを学習
         if (Tempo.cBPM < cBPM1) or (Tempo.cBPM > cBPM2) then begin
-            if longbool(dwBPM) and ((dwCount1 >= 30) or (dwCount2 >= 120000)) then Tempo.cBPM := dwBPM // 1.875sec
-            else if not bytebool(Tempo.cKOnCountOld) then Tempo.cBPM := dwBPM;
+            if (dwBPM <> 0) and ((dwCount1 >= 30) or (dwCount2 >= 120000 {1.875sec})) then Tempo.cBPM := dwBPM
+            else if Tempo.cKOnCountOld = 0 then Tempo.cBPM := dwBPM;
             Tempo.cKOnCountOld := 0; // 学習リセット
         end else begin
-            if longbool(dwBPM) and (dwCount1 >= 30) then Tempo.cBPM := dwBPM;
+            if (dwBPM <> 0) and (dwCount1 >= 30) then Tempo.cBPM := dwBPM;
             Tempo.cKOnCountOld := Tempo.cKOnCount;
             if cEnable = $41 then Dec(Tempo.cKOnCountOld) else Inc(Tempo.cKOnCountOld);
         end;
@@ -563,15 +563,15 @@ begin
         if (dwBPM >= 60) and (dwBPM <= 200) and (dwBPM >= Tempo.cMinBPM) and (dwBPM <= Tempo.cMaxBPM) then begin
             dwCount3 := Tempo.Count[dwBPM] shr 2;
             if T64Count < 720000 {11.25sec} then dwCount3 := dwCount3 shr 1;
-            if not ((dwCount1 >= 60) or (dwCount2 >= 240000)) then dwCount3 := dwCount3 shr 1; // 3.75sec
+            if not ((dwCount1 >= 60) or (dwCount2 >= 240000 {3.75sec})) then dwCount3 := dwCount3 shr 1;
         end;
         // カウンタをクリア
         API_ZeroMemory(@Tempo.Count, SizeOf(Tempo.Count));
-        if longbool(dwCount3) then Tempo.Count[dwBPM] := dwCount3;
+        if dwCount3 <> 0 then Tempo.Count[dwBPM] := dwCount3;
         exit;
     end;
     // 件数が基準値以上、または、規定時間経過後のテンポを推測値として記録
-    if longbool(dwBPM) and ((dwCount1 >= 60) or (dwCount2 >= 240000)) then begin // 3.75sec
+    if (dwBPM <> 0) and ((dwCount1 >= 60) or (dwCount2 >= 240000 {3.75sec})) then begin
         Tempo.cBPM := dwBPM;
         // テンポの揺れを防止
         if (dwBPM >= 60) and (dwBPM <= 200) and (dwBPM >= Tempo.cMinBPM) and (dwBPM <= Tempo.cMaxBPM) then
@@ -602,21 +602,30 @@ end;
 // ================================================================================
 // DSPDebug - DSP デバッグ
 // ================================================================================
+{$IFDEF WIN64}
+// SNESAPU.DLL x64 では、スタックに積んだポインタと値の、それぞれのアドレスを Win64 ABI で渡す
+// DSP レジスタは 256 バイト境界にあるため、lpReg が指すポインタの下位バイトがレジスタ番号になる
+procedure _DSPDebug(lpReg: pointer; lpVal: pointer);
+var
+    dwValue: longword;
+begin
+    dwValue := pbyte(lpVal)^;                                   // 書き込む値
+    if Option.bBPM then case pbyte(lpReg)^ and $7F of
+        $4C: AnalyzeTempo(dwValue);
+        $5C: Status.Tempo.cKOn := Status.Tempo.cKOn and (dwValue xor $FF and $FF);
+    end;
+    // 前のベクタに同じアドレスを渡す (前のベクタが書き換えた値は、そのまま DLL に返却)
+    if @Apu.DSPDebug <> NULLPOINTER then Apu.DSPDebug(lpReg, lpVal);
+end;
+{$ELSE}
 procedure _DSPDebug(); stdcall;
 var
     lpAddr: pointer;                                            // DSP レジスタへのポインタ (下位バイトがレジスタ番号)
     dwValue: longword;
-{$IFDEF WIN64}
-    lpProc: pointer;
-{$ENDIF}
 begin
-    // SNESAPU.DLL は x64 でも引数をスタックに積んで呼ぶ (Win64 ABI ではない)
+    // SNESAPU.DLL は引数をスタックに積み、同じ値を EBX と EAX に入れて呼び出す
     asm
-{$IFDEF WIN64}
-        Mov     lpAddr,RBX
-{$ELSE}
         Mov     lpAddr,EBX
-{$ENDIF}
         Mov     dwValue,EAX                                     // 書き込む値 (DLL がゼロ拡張済み)
     end;
     if Option.bBPM then case ptruint(lpAddr) and $7F of
@@ -625,18 +634,6 @@ begin
     end;
     // 前のベクタを、DLL と同じ形 (スタックに値、ポインタの順) で呼ぶ
     if @Apu.DSPDebug <> NULLPOINTER then begin
-{$IFDEF WIN64}
-        lpProc := @Apu.DSPDebug;
-        asm
-            Mov     R11,lpProc                                  // ローカル変数は Push の前にすべてレジスタに読む
-            Mov     EAX,dwValue                                 // 上位 32 ビットは 0 になる
-            Mov     RBX,lpAddr
-            Push    RAX
-            Push    RBX                                         // 16 バイト積むので、RSP の 16 バイト境界は保たれる
-            Call    R11
-            Add     RSP,16                                      // 引数は呼び出し側が片付ける
-        end ['RAX', 'RBX', 'RCX', 'RDX', 'R8', 'R9', 'R10', 'R11'];
-{$ELSE}
         asm
             Mov     EDX,Apu.DSPDebug                            // ローカル変数は Push の前にすべてレジスタに読む
             Mov     ECX,lpAddr
@@ -649,9 +646,9 @@ begin
             Add     ESP,8                                       // 引数は呼び出し側が片付ける
             Pop     EBX
         end;
-{$ENDIF}
     end;
 end;
+{$ENDIF}
 
 // ================================================================================
 // Initialize - 初期化

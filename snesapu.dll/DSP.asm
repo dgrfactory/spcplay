@@ -22,7 +22,7 @@
 ;                                                   Copyright (C) 2003-2026 degrade-factory
 ;
 ;List of users and dates who/when modified this file:
-;   - degrade-factory in 2026-10-25
+;   - degrade-factory in 2026-12-01
 ;   - Zenith in 2024-06-19
 ;===================================================================================================
 
@@ -80,6 +80,9 @@
     D_BENT      EQU (128*A_GAIN*3)/4                                            ;First destination of bent line
     D_EXP       EQU (128*A_GAIN)/8                                              ;Minimum decay destination value
     D_MIN       EQU 0                                                           ;Minimum envelope value
+
+    ;Band-limited sinc interpolation ------------
+    BSINC_CUT   EQU 461                                                         ;Cutoff c, times the output Nyquist (.8, 461 = 1.8)
 
     ;Array sizes --------------------------------
     MIX_SIZE    EQU 1024                                                        ;Size of mixing buffer in samples
@@ -190,10 +193,10 @@ SECTION .data ALIGN=32
                 PTRTAB  RNull,  RNull,  RNull,  RNull,  RNull,  REDl,   RNull,  RFCf
 
                 ;Pointers to interpolation functions for each mixing routine
-    intRout     PTRTAB  NoneInt,    LinearInt,  Point4Int,  Point4Int,  Point8Int,  Point4Int,  Point4Int,  Point4Int
+    intRout     PTRTAB  NoneInt,    LinearInt,  Point4Int,  Point4Int,  Point8Int,  BSincInt,   Point4Int,  Point4Int
 
                 ;Pointers to interpolation table for each interpolation type
-    tabRout     PTRTAB  0,          0,          cubicTab,   gaussTab,   sincTab,    gauss4Tab,  gauss4Tab,  gauss4Tab
+    tabRout     PTRTAB  0,          0,          cubicTab,   gaussTab,   sincTab,    0,          gauss4Tab,  gauss4Tab
 
     ;Frequency table -------------------------
     ;Number of samples between updates.  Used to determine envelope rates and noise frequencies.
@@ -320,10 +323,10 @@ SECTION .bss ALIGN=256
 SECTION .bss ALIGN=64
 
 ;This BSS must be aligned on at least a 256-byte boundary, if it is not, you will know as soon as
-; you play a song.  Since neither the WIN32 or WIN64 build allows a maximum value greater than 64,
-; the value is forcibly padded with zeros until it aligns with the 256-byte boundary.
+; you play a song.  The WIN32 build declares the section with 'ALIGN=64', and 'ALIGNB' raises it
+; to 256 bytes, since NASM makes 'ALIGN' and 'ALIGNB' call SECTALIGN.
 
-    ALIGN  256, DB  0                                                           ;Force page alignment
+    ALIGNB  256                                                                 ;Raise the section alignment to 256 bytes
 
 %endif
 
@@ -336,13 +339,9 @@ SECTION .bss ALIGN=64
 
     ;Look-up Tables -------------------- [480]
     rateTab     resd    32                                                      ;Update Rate Table
-    brrTab      resd    1024                                                    ;All possible range/nybble values for BRR
-    cubicTab    resq    256                                                     ;Cubic interpolation
-    sincTab     resq    512                                                     ;8-point Sinc interpolation with Hanning window
-    gauss4Tab   resq    256                                                     ;4-point Gauss interpolation
     interTab    resd    2048                                                    ;Interpolation Table (floats, see SetDSPOpt)
 
-    ;Globals -------------------------- [5500]
+    ;Globals -------------------------- [2500]
     pTrace      resPTR  1                                                       ;-> Debugging vector
     pOutBuf     resPTR  1                                                       ;-> output buffer
     outLeft     resd    1                                                       ;Number of samples left to fill output buffer
@@ -350,7 +349,7 @@ SECTION .bss ALIGN=64
     outDec      resd    1                                                       ;Fractional number of samples to be generated
                 resd    3-(PTRSIZE/4-1)*2
 
-    ;DSP Options ---------------------- [5520]
+    ;DSP Options ---------------------- [2520]
     dspMix      resb    1                                                       ;Mixing routine
     dspChn      resb    1                                                       ;Number of channels being output
     dspSize     resb    1                                                       ;Size of samples in bytes
@@ -369,7 +368,7 @@ SECTION .bss ALIGN=64
     surround    resb    1                                                       ;Turn on surround sound  (OFF:00h / ON:0FFh)
     surroff     resb    1                                                       ;Turn off surround sound (OFF:00h / ON:80h)
 
-    ;Volume --------------------------- [5550]
+    ;Volume --------------------------- [2550]
     volSepar    resd    1                                                       ;Stereo separation
     volRamp1    resd    1                                                       ;Amount to ramp volume per sample
     volRamp2    resd    1                                                       ;Amount to ramp volume per sample
@@ -387,7 +386,7 @@ SECTION .bss ALIGN=64
     vMMaxL      resd    1                                                       ;Maximum absolute sample output
     vMMaxR      resd    1
 
-    ;Noise ---------------------------- [5590]
+    ;Noise ---------------------------- [2590]
     nAdj        resd    1                                                       ;32kHz ticks per output sample (16.16)
     nfRate      resd    1
     nClk        resd    1                                                       ;32kHz tick accumulator (16.16)
@@ -399,13 +398,13 @@ SECTION .bss ALIGN=64
     nRIdx       resb    1                                                       ;Noise rate (FLG bits 0-4)
                 resb    1
 
-    ;Echo filtering ------------------- [55B0]
+    ;Echo filtering ------------------- [25B0]
     firCur      resd    1                                                       ;Index of the first sample to feed into the filter
     firRate     resd    1                                                       ;Rate to feed samples into filter
                 resd    2
     firTaps     resd    8                                                       ;Filter coefficents
 
-    ;Echo ----------------------------- [55E0]
+    ;Echo ----------------------------- [25E0]
     echoLenD    resd    1                                                       ;Size of delay in echo area (in bytes)
     echoMaxD    resd    1                                                       ;Maximum position in echo area (in bytes)
     echoCurD    resd    1                                                       ;Writing position counter (in bytes)
@@ -420,7 +419,7 @@ SECTION .bss ALIGN=64
     echoFBCT    resd    1                                                       ;Echo feedback crosstalk
                 resd    1
 
-    ;Emulation work ------------------- [5610]
+    ;Emulation work ------------------- [2610]
     songLen     resd    1                                                       ;Length of song (in ticks)
     fadeLen     resd    1                                                       ;Length of fade (in ticks)
     outRate     resd    1                                                       ;Out sampling rate
@@ -441,7 +440,7 @@ SECTION .bss ALIGN=64
                 resb    3
                 resd    4
 
-    ;BASS BOOST ----------------------- [5640]
+    ;BASS BOOST ----------------------- [2640]
     lowRstL1    resd    1                                                       ;BASS-BOOST reset counter (Left)
     lowRstL2    resd    1
     lowRstR1    resd    1                                                       ;BASS-BOOST reset counter (Right)
@@ -458,7 +457,7 @@ SECTION .bss ALIGN=64
     lowLv2      resd    1
                 resd    2
 
-    ;Anti-Alies filter ---------------- [5680]
+    ;Anti-Alies filter ---------------- [2680]
     aaf1A1      resd    1                                                       ;Anti-Alies 1st filter coefficients
     aaf1B0      resd    1
     aaf1B1      resd    1
@@ -468,7 +467,7 @@ SECTION .bss ALIGN=64
     aafBufL     resd    3                                                       ;Anti-Alies filter buffer (Left)
     aafBufR     resd    3                                                       ;Anti-Alies filter buffer (Right)
 
-    ;ADSR/Gain ------------------------ [56B0]
+    ;ADSR/Gain ------------------------ [26B0]
     adsrAdj     resd    1                                                       ;Update envelope rate adjustment (16.16)
     adsrClk     resw    1                                                       ;Update envelope rate clock
     adsrCnt     resw    1                                                       ;Number of times to update envelope
@@ -476,7 +475,7 @@ SECTION .bss ALIGN=64
                 resb    3
                 resd    1
 
-    ;Sampling rate converter ---------- [56C0]
+    ;Sampling rate converter ---------- [26C0]
     smpBuf      resd    8                                                       ;Sample history buffer
     smpRate     resd    1                                                       ;Sample rate (max 192kHz)
     smpAdj      resd    1                                                       ;Sample rate adjustment
@@ -487,7 +486,7 @@ SECTION .bss ALIGN=64
     smpRst      resd    1                                                       ;Ratio adjustment reset counter
                 resd    1
 
-    ;Storage buffers ------------------ [5700]
+    ;Storage buffers ------------------ [2700]
     mixBuf      resd    MIX_SIZE*4                                              ;Temporary mixing buffer (linear buffer)
     echoBuf     resd    ECHOBUF                                                 ;External echo memory, 240ms @ 192kHz (ring buffer)
     firBuf      resd    FIRBUF                                                  ;Unaltered echo samples fed into FIR filter (ring buffer)
@@ -499,12 +498,23 @@ SECTION .bss ALIGN=64
 
     dspVarEP    resd    1                                                       ;Endpoint of DSP.asm variables
 
+    ;Not saved in the context ---------
+
     ;Scratch space for the mixer (RunDSP, its macros and LinearInt) and the register handlers,
     ; used instead of the memory below the stack pointer, which neither the Win32 nor the Win64 ABI
-    ; keeps safe.  Each user holds it only within itself, never across a call to another user.  It
-    ; sits past dspVarEP, so the context functions do not save it.
+    ; keeps safe.  Each user holds it only within itself, never across a call to another user.
     ALIGNB      16
     dspScr      resb    12
+
+    ;Look-up tables that InitDSP builds once and nothing changes afterwards.
+    ;NOTE: brrTab must start on a 256-byte boundary, since UnpckSrc writes the nybble offset into
+    ; CL of its row pointer.
+    ALIGNB      256
+    brrTab      resd    1024                                                    ;All possible range/nybble values for BRR
+    cubicTab    resq    256                                                     ;Cubic interpolation
+    sincTab     resq    512                                                     ;8-point Sinc interpolation with Hanning window
+    bsincTab    resd    13*256*8                                                ;Band-limited 8-point Sinc, 13 levels of 256 rows (floats)
+    gauss4Tab   resq    256                                                     ;4-point Gauss interpolation
 
 
 ;===================================================================================================
@@ -576,7 +586,7 @@ ENDP
 ;Initialize DSP
 
 PROC InitDSP
-LOCALS ipD                                                                      ;Integer, positive, delta
+LOCALS ipD,ipR,ipE                                                              ;Integer, positive, delta / bsincTab r, e (.8)
 USES ECX,EDX,EBX,ESI,EDI
 
     XOr     EAX,EAX                                                             ;Reset values so SetDSPOpt will create new ones
@@ -809,6 +819,100 @@ USES ECX,EDX,EBX,ESI,EDI
     Sub     dword [ipD],801h
     Dec     CH
     JNZ     .NextS
+
+    ;Build the look-up tables for band-limited 8-point sinc interpolation with a Hanning window.
+    ;Level k is used when the voice plays r = 1 + k/4 source samples per output sample, and lowers
+    ; the cutoff to c times the output Nyquist frequency (BSINC_CUT).  The divisor e = r / c is
+    ; kept at 1.0 or more, since the cutoff must not exceed the source Nyquist frequency.
+    ;
+    ;  sin(pi x / e)
+    ;  ------------- * (0.5 + 0.5cos(pi x / 4))
+    ;    pi x / e
+    ;
+    ;NOTE: A cutoff of 1.0 removes the aliased energy that the hardware keeps, so noise-like
+    ; samples played at high pitches, such as snares, become quieter than the composer mixed them.
+    ; c = 1.8 leaves voices below a ratio of 1.875 unfiltered.  For higher voices it keeps the
+    ; aliasing near the level of the Gaussian interpolation of the hardware.
+    ;
+    ;NOTE: The rows of a level sum to about e, so each level is scaled by one factor that makes
+    ; their average sum 1.0.  Rows are not divided by their own sums, since a gain that varies with
+    ; the phase copies the whole spectrum around the source rate, which adds noise.
+
+    LoadPtr PDI,bsincTab
+    Mov     dword [ipR],256                                                     ;r = 1.0 (.8 fixed point)
+
+    .NextBL:
+        Mov     EAX,[ipR]                                                       ;e = r / c (.8 fixed point)
+        ShL     EAX,8
+        XOr     EDX,EDX
+        Mov     ECX,BSINC_CUT
+        Div     ECX
+        Cmp     EAX,256                                                         ;Is e below 1.0?
+        JAE     .BLDivOK                                                        ;   No
+            Mov     EAX,256                                                     ;   Yes, keep the source Nyquist frequency
+
+        .BLDivOK:
+        Mov     [ipE],EAX
+
+        Mov     dword [ipD],-768                                                ;x = -3.0 for the first point of the first row
+        Mov     EBX,256
+        FLdZ                                                                    ;Sum of the level                   |sum
+
+        .NextBLR:
+            Mov     CL,8
+            .NextBLP:
+                FLd1                                                            ;sinc(0) = 1                        |sum 1.0
+                Cmp     dword [ipD],0
+                JE      .BLCenter
+                    FStP    ST                                                  ;                                   |sum
+                    FILd    dword [ipD]                                         ;                                   |sum x
+                    FIDiv   dword [ipE]                                         ;x / e                              |sum x/e
+                    FLdPi                                                       ;                                   |sum x pi
+                    FMulP   ST1,ST                                              ;                                   |sum x*pi
+                    FLd     ST                                                  ;                                   |sum x x
+                    FSin                                                        ;Sinc function                      |sum x sin(x)
+                    FDivRP  ST1,ST                                              ;sin(x) / x                         |sum sinc
+
+                .BLCenter:
+                FILd    dword [ipD]                                             ;Hanning window                     |sum sinc x
+                FMul    dword [fpShR10]                                         ;cos((x >> 10) * pi)                |sum sinc x>>10
+                FLdPi                                                           ;                                   |sum sinc x pi
+                FMulP   ST1,ST                                                  ;                                   |sum sinc x*pi
+                FCos                                                            ;                                   |sum sinc cos(x*pi)
+                FLd1                                                            ;(1.0 + cos) * 0.5                  |sum sinc cos 1.0
+                FAddP   ST1,ST                                                  ;                                   |sum sinc cos+1.0
+                FMul    dword [fp0_5]                                           ;                                   |sum sinc cos*0.5
+
+                FMulP   ST1,ST                                                  ;Multiply by window                 |sum h
+                FSt     dword [PDI]                                             ;Store                              |sum h
+                FAddP   ST1,ST                                                  ;                                   |sum+h
+                Add     PDI,4
+
+            Add     dword [ipD],256                                             ;Move to next point of interpolation (x += 256)
+            Dec     CL
+            JNZ     .NextBLP
+
+        Sub     dword [ipD],801h                                                ;Back to the first point, x -= 1/256 for the next row
+        Dec     EBX
+        JNZ     .NextBLR
+
+        FLd     dword [fp256]                                                   ;Scale the level by 256 / sum       |sum 256
+        FDivRP  ST1,ST                                                          ;                                   |256/sum
+        Sub     PDI,256*8*4
+        Mov     EBX,256*8
+        .NextBLN:
+            FLd     dword [PDI]                                                 ;                                   |g h
+            FMul    ST,ST1                                                      ;                                   |g h*g
+            FStP    dword [PDI]                                                 ;                                   |g
+            Add     PDI,4
+
+        Dec     EBX
+        JNZ     .NextBLN
+        FStP    ST                                                              ;                                   |(empty)
+
+    Add     dword [ipR],64                                                      ;r += 0.25
+    Cmp     dword [ipR],1024                                                    ;Up to r = 4.0 (level 12)
+    JBE     .NextBL
 
     ;Build a look-up table for 4-point Gaussian interpolation.
     ;
@@ -3436,6 +3540,9 @@ ENDP
 
 ;===================================================================================================
 ;Cubic/Gauss (Use 4-point) Interpolation
+;
+;Destroys:
+;   EAX
 
 PROC Point4Int
 
@@ -3460,6 +3567,9 @@ ENDP
 
 ;===================================================================================================
 ;Sinc (Use 8-point) Interpolation
+;
+;Destroys:
+;   EAX
 
 PROC Point8Int
 
@@ -3490,6 +3600,62 @@ PROC Point8Int
     FAddP   ST1,ST
     FAddP   ST1,ST
     FMul    dword [fpShR15]
+
+ENDP
+
+
+;===================================================================================================
+;Band-limited Sinc (Use 8-point) Interpolation
+;
+;Picks the table level nearest to the playback ratio in mRate, so a voice played faster than the
+; output rate is low-pass filtered near the output Nyquist frequency instead of aliasing.  Ratios
+; below 1.125 use level 0, and ratios of 3.875 and above use level 12.
+;
+;Destroys:
+;   EAX,EDX
+
+PROC BSincInt
+
+    Mov     EDX,[PBX+mRate]                                                     ;EDX = Source samples per output sample (16.16)
+    Sub     EDX,0E000h                                                          ;Round to the nearest quarter (level = (r - 0.875) / 0.25)
+    JAE     .LevelLo
+        XOr     EDX,EDX                                                         ;r < 1.125 uses level 0
+
+    .LevelLo:
+    Cmp     EDX,12 << 14
+    JB      .LevelHi
+        Mov     EDX,12 << 14                                                    ;r >= 3.875 uses level 12
+
+    .LevelHi:
+    ShR     EDX,14
+    ShL     EDX,13                                                              ;EDX = Level * 8192 (bytes per level)
+    ShR     EAX,3                                                               ;EAX indexes interpolation table value
+    And     EAX,-32                                                             ; (32 bytes per row of 8 floats)
+    Add     EAX,EDX
+    IdxLd   LEA,PAX,bsincTab,PAX
+    FILd    word [PSI-14]
+    FMul    dword [PAX+0]
+    FILd    word [PSI-12]
+    FMul    dword [PAX+4]
+    FILd    word [PSI-10]
+    FMul    dword [PAX+8]
+    FILd    word [PSI-8]
+    FMul    dword [PAX+12]
+    FILd    word [PSI-6]
+    FMul    dword [PAX+16]
+    FILd    word [PSI-4]
+    FMul    dword [PAX+20]
+    FILd    word [PSI-2]
+    FMul    dword [PAX+24]
+    FILd    word [PSI-0]
+    FMul    dword [PAX+28]
+    FAddP   ST1,ST
+    FAddP   ST1,ST
+    FAddP   ST1,ST
+    FAddP   ST1,ST
+    FAddP   ST1,ST
+    FAddP   ST1,ST
+    FAddP   ST1,ST
 
 ENDP
 

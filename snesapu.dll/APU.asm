@@ -22,7 +22,7 @@
 ;                                                   Copyright (C) 2003-2026 degrade-factory
 ;
 ;List of users and dates who/when modified this file:
-;   - degrade-factory in 2026-10-25
+;   - degrade-factory in 2026-11-26
 ;===================================================================================================
 
 %ifdef WIN64
@@ -57,7 +57,7 @@ SECTION .data ALIGN=32
     apuDllVer   DD  20000h                                                      ;SNESAPU.DLL Current Version
     apuCmpVer   DD  11000h                                                      ;SNESAPU.DLL Backwards Compatible Version
     apuVerStr   DD  "$CAP_FILE_VER"                                             ;SNESAPU.DLL Current Version (32byte String)
-                DD  8
+                TIMES   32-($-apuVerStr) DB 0                                   ;   Padded with zeros to 32 bytes
 
 
 ;===================================================================================================
@@ -2046,6 +2046,7 @@ USES ECX,EDX,EBX,ESI,EDI
     CMovX   NZ,EBX,EDX                                                          ;Continue after the included code
 
     Dec     PBX                                                                 ;The result is one past the last byte used
+    Mov     PDI,PBX                                                             ;The code and data after it must not wrap back below it
     Mov     AH,[scr700inc+03h]
     Dec     AH                                                                  ;Was the include in the EXT zone?
     JZ      .EXTRETURN                                                          ;   Yes
