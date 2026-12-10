@@ -25,7 +25,7 @@
 ;                                                   Copyright (C) 2003-2026 degrade-factory
 ;
 ;List of users and dates who/when modified this file:
-;   - degrade-factory in 2026-10-25
+;   - degrade-factory in 2026-11-26
 ;===================================================================================================
 
 %ifdef WIN64
@@ -786,6 +786,8 @@ PROC RunScript700, interrupt
     .700RETURN:
     Test    byte [scr700stf],-1                                                 ;Aborted by the frontend (bit 7)?
     JS      .700ERROR                                                           ;   Yes
+    Cmp     EBX,SCR700SIZE                                                      ;Past the Script700 area?
+    JAE     .700ERROR                                                           ;   Yes
 
     Mov     AH,[PBP+PBX]                                                        ;Opcode
     Test    AH,AH                                                               ;'q' (00h), the end of the program?
@@ -852,6 +854,7 @@ PROC RunScript700, interrupt
 
     .700GETPVAL:
     MovZX   EDI,AH
+    And     EDI,1Fh                                                             ;Keep a type byte read from data inside the table
     IdxLd   Mov,EDI,scrAsmSkip,PDI*4                                            ;Size of the operand value, by its type
     Test    AH,10h                                                              ;'?', the compare value?
     JNZ     .700GETPCMP                                                         ;   Yes
@@ -1140,6 +1143,7 @@ PROC RunScript700, interrupt
     Add     ESI,[scr700dat]                                                     ;Offset in the Script700 area
     Cmp     ESI,SCR700SIZE-1                                                    ;Past its end, writing 1 byte?
     JA      .700P2DOUT                                                          ;   Yes, ignore the write
+
     Add     PSI,PBP
     Test    CH,CH                                                               ;A plain move ('m')?
     JZ      .700P2DB2                                                           ;   Yes
@@ -1155,6 +1159,7 @@ PROC RunScript700, interrupt
     Add     ESI,[scr700dat]                                                     ;Offset in the Script700 area
     Cmp     ESI,SCR700SIZE-2                                                    ;Past its end, writing 2 bytes?
     JA      .700P2DOUT                                                          ;   Yes, ignore the write
+
     Add     PSI,PBP
     Test    CH,CH                                                               ;A plain move ('m')?
     JZ      .700P2DW2                                                           ;   Yes
@@ -1170,6 +1175,7 @@ PROC RunScript700, interrupt
     Add     ESI,[scr700dat]                                                     ;Offset in the Script700 area
     Cmp     ESI,SCR700SIZE-4                                                    ;Past its end, writing 4 bytes?
     JA      .700P2DOUT                                                          ;   Yes, ignore the write
+
     Add     PSI,PBP
     Test    CH,CH                                                               ;A plain move ('m')?
     JZ      .700P2DD2                                                           ;   Yes
@@ -1191,7 +1197,13 @@ PROC RunScript700, interrupt
         Call    .700NCAL
 
     .700P2L2:
-    IdxSt   Mov,scr700lbl,PSI*4,EDX
+    IdxLd   Mov,ECX,scr700lbl,PSI*4
+    Test    ECX,ECX                                                             ;A label in the program (bit 31 clear)?
+    JNS     .700P2LOUT                                                          ;   Yes, it cannot be changed, not even to -1
+        Or      EDX,80000000h                                                   ;Bit 31 keeps branches from jumping to a value written here
+        IdxSt   Mov,scr700lbl,PSI*4,EDX
+
+    .700P2LOUT:
     Ret
 
     ;---------- Command Main Routine (CALC) ----------

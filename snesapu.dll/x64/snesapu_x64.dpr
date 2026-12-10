@@ -78,6 +78,7 @@ library SNESAPU;
 {$OPTIMIZATION USELOADMODIFYSTORE}                          // 最適化オプション             : 同一変数への再代入処理で直接変数を操作
 {$POINTERMATH ON}                                           // ポインタ演算                 : 有効
 {$SAFEFPUEXCEPTIONS OFF}                                    // FPU エラー即時報告           : 無効
+{$SETPEOPTFLAGS $0160}                                      // セキュリティオプション       : DEP+ASLR+HEASLR
 {$SMARTLINK ON}                                             // スマートリンク               : 有効
 
 {$L APU.obj}

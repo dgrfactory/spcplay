@@ -177,6 +177,7 @@ const
   INT_CUBIC       = 2;
   INT_GAUSS       = 3;
   INT_SINC        = 4;
+  INT_BSINC       = 5;
   INT_GAUSS4      = 7;
   DSP_ANALOG      = $01;
   DSP_OLDSMP      = $02;
@@ -1077,6 +1078,17 @@ begin
   end;
 end;
 
+// Sets one SetAPUOpt combination, plays a chunk with it and logs the parameters, so each pattern of
+// the Phase 2 sweep leaves its own line in the log.  The PCM hash so far goes on the same line, so
+// a divergence between builds can be traced to the first pattern that differs.
+procedure PlayAPUOptPattern(MixType, NumChn, Bits, Rate, Inter, Opts: Cardinal);
+begin
+  pSetAPUOpt(MixType, NumChn, Bits, Rate, Inter, Opts);
+  WriteChunkToFile(CHUNK_SAMPLES);
+  Ok(Format('SetAPUOpt (mixType=%d, numChn=%d, bits=%d, rate=%d, inter=%d, opts=0x%.4x) played, PCM hash %.8x',
+    [MixType, NumChn, Integer(Bits), Rate, Inter, Opts, PcmHash]));
+end;
+
 // Plays exactly 1 sample through WriteChunkToFile and returns how many bytes it produced, i.e. the
 // DLL's actual current bytes-per-frame (APU.asm's 'rawByte' = numChn * abs(bits) / 8, see
 // SetAPUOptI).  No exported function reads rawChn/rawBits/rawByte back directly, so this is the
@@ -1365,6 +1377,8 @@ var
   LongOK: Boolean;
   Long0T64Start, Long0T64Delta: Cardinal;                // Phase 29
   Long0Bytes, Long0Expect: Int64;
+  S700Info: array[0..2] of NativeUInt;                   // Phase 31
+  S700Wrk: PCardinal;
   DSPRegResult: Byte;
   FrameBytes: Int64;
   RegIdx: Integer;
@@ -1579,29 +1593,22 @@ begin
   // WriteChunkToFile sizes each write from EmuAPU's own returned span, not a fixed bytes/frame
   // assumption, so switching formats mid-stream is safe.  Buf is sized for the worst case, bits=-32
   // with 2 channels, 8 bytes/frame, which already covers every combination below.
-  pSetAPUOpt(1, 1, 8, 8000, INT_NONE, 0);
-  WriteChunkToFile(CHUNK_SAMPLES);
-  pSetAPUOpt(1, 2, 16, 44100, INT_LINEAR, 0);
-  WriteChunkToFile(CHUNK_SAMPLES);
-  pSetAPUOpt(1, 2, 24, 48000, INT_CUBIC, 0);
-  WriteChunkToFile(CHUNK_SAMPLES);
-  pSetAPUOpt(1, 2, 32, 192000, INT_GAUSS4, 0);
-  WriteChunkToFile(CHUNK_SAMPLES);
-  pSetAPUOpt(1, 2, 16, 32000, INT_GAUSS, $FFFF xor DSP_NOECHO xor DSP_NOMAIN);
-  WriteChunkToFile(CHUNK_SAMPLES);
-  pSetAPUOpt(1, 2, 16, 32000, INT_GAUSS, DSP_NOECHO);
-  WriteChunkToFile(CHUNK_SAMPLES);
-  pSetAPUOpt(1, 2, 16, 32000, INT_GAUSS, DSP_NOMAIN);
-  WriteChunkToFile(CHUNK_SAMPLES);
-  pSetAPUOpt(1, 2, 16, 44100, INT_GAUSS, DSP_ECHOFIR);
-  WriteChunkToFile(CHUNK_SAMPLES);
-  pSetAPUOpt(1, 2, 16, 48000, INT_GAUSS, DSP_ECHOFIR);
-  WriteChunkToFile(CHUNK_SAMPLES);
-  pSetAPUOpt(1, 2, 16, 64000, INT_GAUSS, DSP_ECHOFIR);
-  WriteChunkToFile(CHUNK_SAMPLES);
-  pSetAPUOpt(1, 2, 16, 96000, INT_GAUSS, DSP_ECHOFIR);
-  WriteChunkToFile(CHUNK_SAMPLES);
-  Ok('SetAPUOpt format/rate/interpolation sweep tested (11 patterns)');
+  PlayAPUOptPattern(1, 1, 8, 8000, INT_NONE, 0);
+  PlayAPUOptPattern(1, 2, 16, 44100, INT_LINEAR, 0);
+  PlayAPUOptPattern(1, 2, 24, 48000, INT_CUBIC, 0);
+  PlayAPUOptPattern(1, 2, 32, 192000, INT_GAUSS4, 0);
+  // INT_BSINC picks a table level from each voice's playback ratio.  At 16000Hz the ratios double,
+  // so voices reach the band-limited levels, and 96000Hz with DSP_ECHOFIR is spcplay's default.
+  PlayAPUOptPattern(1, 2, 16, 16000, INT_BSINC, 0);
+  PlayAPUOptPattern(1, 2, 16, 96000, INT_BSINC, DSP_ECHOFIR);
+  PlayAPUOptPattern(1, 2, 16, 32000, INT_GAUSS, $FFFF xor DSP_NOECHO xor DSP_NOMAIN);
+  PlayAPUOptPattern(1, 2, 16, 32000, INT_GAUSS, DSP_NOECHO);
+  PlayAPUOptPattern(1, 2, 16, 32000, INT_GAUSS, DSP_NOMAIN);
+  PlayAPUOptPattern(1, 2, 16, 44100, INT_GAUSS, DSP_ECHOFIR);
+  PlayAPUOptPattern(1, 2, 16, 48000, INT_GAUSS, DSP_ECHOFIR);
+  PlayAPUOptPattern(1, 2, 16, 64000, INT_GAUSS, DSP_ECHOFIR);
+  PlayAPUOptPattern(1, 2, 16, 96000, INT_GAUSS, DSP_ECHOFIR);
+  Ok('SetAPUOpt format/rate/interpolation sweep tested (13 patterns)');
 
   // mixType=0 (MIX_NONE) forces DSP output to silence directly inside EmuDSP, without ever calling
   // RunDSP (DSP.asm's EmuDSP: 'Test byte [dspMix],-1 / JZ .Mute').  Silence is its only externally
@@ -1657,7 +1664,7 @@ begin
   WriteChunkToFile(CHUNK_SAMPLES);
   Ok('SetAPUOpt (rate=300000, above the 192000 maximum) played without crashing');
 
-  // Out-of-range 'inter': DSP.asm's SetDSPOpt resets any value outside [0,7] to 3 (INT_CUBIC)
+  // Out-of-range 'inter': DSP.asm's SetDSPOpt resets any value outside [0,7] to 3 (INT_GAUSS)
   // rather than rejecting it or clamping to a bound ('Cmp EDX,7 / JBE .DefInter ... Mov EAX,3',
   // DSP.asm).  Every INT_* constant used anywhere else in this run is already inside [0,7], so this
   // reset-to-default path has never been exercised before.
@@ -2779,6 +2786,72 @@ begin
       DbgWrSpcYA, DbgWrSpcX, DbgWrSpcPSW, Lo(DbgWrSpcSP), DBGWR_PC + 1, DBGWR_YA, DBGWR_X,
       DBGWR_PSW, DBGWR_SP]));
   CheckFpuCW('Phase30');
+
+  // === Phase 31: Script700 cannot enter a command midway ===
+  // GetScript700Data's work memory pointer leads to w0-w7, then the two compare values, the wait
+  // count and the program pointer (index 11).  ResetAPU first clears any port wait an earlier
+  // phase's script left, so each script below runs on the first 64 kHz tick.
+  S700Info[0] := SizeOf(S700Info);
+  S700Info[1] := 0;
+  S700Info[2] := 0;
+  pGetScript700Data(nil, nil, @S700Info[0]);
+  S700Wrk := PCardinal(S700Info[1]);
+  pResetAPU(Cardinal(-1));
+
+  // A label written at run time must not be a branch target, since its value can point into an
+  // operand.  'm l5 l0' copies the address of ':5' into label 0, so 'bra 0' used to skip
+  // 'm #1 w0'.  Now the written label has bit 31 set, the branch is ignored, and w0 becomes 1.
+  // A label in the program cannot be changed, so 'bra 5' after 'm #0 l5' still skips 'm #2 w0'.
+  ScriptResult := pSetScript700(PAnsiChar(AnsiString(
+    'm #0 w0'#13#10'm l5 l0'#13#10'bra 0'#13#10'm #1 w0'#13#10'm #0 l5'#13#10'bra 5'#13#10 +
+    'm #2 w0'#13#10':5'#13#10'q'#13#10#0)));
+  LogKV('LabelWrite_SetScript700_Result', IntToStr(ScriptResult));
+  pEmuAPU(@Buf[0], 64 * 24, 0);
+  if S700Wrk[0] = 1 then
+    Ok('Script700: a label written at run time is not a branch target, and a program label is kept')
+  else
+    Fail(Format('Script700: w0=%d after the label writes (expected 1; 0 means a written label ' +
+      'was branched to, 2 means a program label was changed)', [S700Wrk[0]]));
+
+  // Writing -1 does not undefine a label in the program either.  'm #-1 l6' and 'n #-1 | l7' (the
+  // label OR -1) are both ignored, so both 'bra' are taken, skipping 'm #1 w1' and 'n #2 + w1',
+  // and w1 stays 0.  1 or 2 is added if the 'm' or the 'n' write was accepted.
+  ScriptResult := pSetScript700(PAnsiChar(AnsiString(
+    'm #0 w1'#13#10'm #-1 l6'#13#10'bra 6'#13#10'm #1 w1'#13#10':6'#13#10'n #-1 | l7'#13#10 +
+    'bra 7'#13#10'n #2 + w1'#13#10':7'#13#10'q'#13#10#0)));
+  LogKV('LabelUndefine_SetScript700_Result', IntToStr(ScriptResult));
+  pEmuAPU(@Buf[0], 64 * 24, 0);
+  if S700Wrk[1] = 0 then
+    Ok('Script700: writing -1 does not undefine a program label, by m or by n')
+  else
+    Fail(Format('Script700: w1=%d after writing -1 to program labels (expected 0; 1 means the m ' +
+      'write was accepted, 2 the n write, 3 both)', [S700Wrk[1]]));
+
+  // SetScript700 keeps the call stack, so 'r' in a new script can return to an address pushed by
+  // the old one, which may fall inside an operand.  The first script pushes return address 4
+  // ('r1' 12h, 'bra 1' 05h 01h 00h) and stops at 'q'.  In the second, 'r' (offset 0) and the 'q'
+  // the data zone adds (offset 1) are followed by the data at offset 2, so the return lands on
+  // 'm' (02h) with a 'd' operand (09h) far outside the data area.  The command is skipped with
+  // the next operand, whose type 20h is past the size table: it must be read as type 00h, 4 bytes,
+  // so execution goes on at offset 15 with 'm #5 w1' and stops at the 'q' at offset 23.  An
+  // unchecked type read a size from beyond the table and moved the program pointer anywhere.
+  ScriptResult := pSetScript700(PAnsiChar(AnsiString('r1'#13#10'bra 1'#13#10':1'#13#10'q'#13#10#0)));
+  LogKV('StaleReturn_SetScript700_Result1', IntToStr(ScriptResult));
+  pEmuAPU(@Buf[0], 64 * 24, 0);
+  if S700Wrk[11] <> 4 then
+    Fail(Format('Script700: the first script stopped at %d (expected 4)', [S700Wrk[11]]));
+  S700Wrk[1] := 0;
+  ScriptResult := pSetScript700(PAnsiChar(AnsiString('r'#13#10'e'#13#10'e'#13#10 +
+    '00 00 02 09 FF FF FF FF 20 00 00 00 00 02 00 05 00 00 00 04 01 00'#13#10#0)));
+  LogKV('StaleReturn_SetScript700_Result2', IntToStr(ScriptResult));
+  pEmuAPU(@Buf[0], 64 * 24, 0);
+  if (S700Wrk[1] = 5) and (S700Wrk[11] = 23) then
+    Ok('Script700: an operand type past the size table is read as type 00h')
+  else
+    Fail(Format('Script700: w1=%d, program pointer %d after an unknown operand type ' +
+      '(expected 5 and 23)', [S700Wrk[1], S700Wrk[11]]));
+  pSetScript700(nil);          // disable again so it does not affect the rest of the run
+  CheckFpuCW('Phase31');
 
   // === Optional: '-wav' 5-second render ===
   // A separate, fixed-format excursion for quick listening/spot-checking, not part of the x86/x64
